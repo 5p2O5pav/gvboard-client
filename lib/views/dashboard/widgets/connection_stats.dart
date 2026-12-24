@@ -1,8 +1,8 @@
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/views/dashboard/layout.dart';
-import 'package:fl_clash/views/dashboard/style.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:gvboard/common/common.dart';
+import 'package:gvboard/providers/app.dart';
+import 'package:gvboard/views/dashboard/layout.dart';
+import 'package:gvboard/views/dashboard/style.dart';
+import 'package:gvboard/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 

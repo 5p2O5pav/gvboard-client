@@ -1,8 +1,8 @@
 import 'package:dio/dio.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/state.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/models/models.dart';
+import 'package:gvboard/providers/app.dart';
+import 'package:gvboard/state.dart';
 import 'package:material_ui/material_ui.dart';
 
 String compactError(Object error) {

@@ -1,15 +1,15 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/providers/state.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/views/font_family.dart';
-import 'package:fl_clash/views/theme_preview.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:gvboard/common/common.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/models/models.dart';
+import 'package:gvboard/providers/config.dart';
+import 'package:gvboard/providers/state.dart';
+import 'package:gvboard/ui/icons/icons.dart';
+import 'package:gvboard/views/font_family.dart';
+import 'package:gvboard/views/theme_preview.dart';
+import 'package:gvboard/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

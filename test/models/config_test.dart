@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/ui/color.dart';
+import 'package:gvboard/common/common.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/models/models.dart';
+import 'package:gvboard/ui/color.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:test/test.dart';
 

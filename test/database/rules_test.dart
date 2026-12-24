@@ -1,6 +1,6 @@
 import 'package:drift/native.dart';
-import 'package:fl_clash/database/database.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:gvboard/database/database.dart';
+import 'package:gvboard/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -21,11 +21,11 @@ val hasReleaseSigning = releaseStoreFile.exists() &&
     releaseStorePassword != null &&
     releaseKeyAlias != null &&
     releaseKeyPassword != null
-val clientApplicationId = System.getenv("CLIENT_APPLICATION_ID") ?: "com.follow.clash"
-val clientName = System.getenv("CLIENT_NAME") ?: "FlClash"
+val clientApplicationId = System.getenv("CLIENT_APPLICATION_ID") ?: "com.follow.gvboard"
+val clientName = System.getenv("CLIENT_NAME") ?: "GVBoard"
 
 android {
-    namespace = "com.follow.clash"
+    namespace = "com.follow.gvboard"
     compileSdk = libs.versions.compileSdk.get().toInt()
     ndkVersion = libs.versions.ndkVersion.get()
 

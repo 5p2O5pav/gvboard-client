@@ -1,9 +1,9 @@
-import 'package:fl_clash/ui/context.dart';
-import 'package:fl_clash/ui/dialog.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/ui/l10n.dart';
-import 'package:fl_clash/ui/shape.dart';
-import 'package:fl_clash/ui/surface.dart';
+import 'package:gvboard/ui/context.dart';
+import 'package:gvboard/ui/dialog.dart';
+import 'package:gvboard/ui/icons/icons.dart';
+import 'package:gvboard/ui/l10n.dart';
+import 'package:gvboard/ui/shape.dart';
+import 'package:gvboard/ui/surface.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 

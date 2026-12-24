@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:fl_clash/common/print.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/ui/inherited.dart';
+import 'package:gvboard/common/print.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/ui/inherited.dart';
 import 'package:flutter/widgets.dart';
 
 typedef PollGuard = bool Function();

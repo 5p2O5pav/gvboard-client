@@ -1,14 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/ui/metrics.dart';
-import 'package:fl_clash/ui/paged_sheet.dart';
-import 'package:fl_clash/ui/scaffold.dart';
-import 'package:fl_clash/ui/sheet.dart';
-import 'package:fl_clash/ui/sheet_header.dart';
-import 'package:fl_clash/ui/snap_sheet.dart';
+import 'package:gvboard/providers/app.dart';
+import 'package:gvboard/state.dart';
+import 'package:gvboard/ui/metrics.dart';
+import 'package:gvboard/ui/paged_sheet.dart';
+import 'package:gvboard/ui/scaffold.dart';
+import 'package:gvboard/ui/sheet.dart';
+import 'package:gvboard/ui/sheet_header.dart';
+import 'package:gvboard/ui/snap_sheet.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';

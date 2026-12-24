@@ -1,8 +1,8 @@
-import 'package:fl_clash/core/desktop/model.dart';
-import 'package:fl_clash/core/interface.dart';
-import 'package:fl_clash/core/method.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:gvboard/core/desktop/model.dart';
+import 'package:gvboard/core/interface.dart';
+import 'package:gvboard/core/method.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/models/models.dart';
 import 'package:test/test.dart';
 
 class _SilentCore extends CoreHandlerInterface {

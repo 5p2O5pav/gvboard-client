@@ -1,6 +1,6 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.14)
-project(FlClash LANGUAGES CXX)
+project(GVBoard LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
@@ -9,14 +9,14 @@ if(NOT CLIENT_BINARY_NAME AND DEFINED ENV{CLIENT_BINARY_NAME})
 endif()
 set(BINARY_NAME "${CLIENT_BINARY_NAME}")
 if(NOT BINARY_NAME)
-  set(BINARY_NAME "FlClash")
+  set(BINARY_NAME "GVBoard")
 endif()
 if(NOT CLIENT_NAME AND DEFINED ENV{CLIENT_NAME})
   set(CLIENT_NAME "$ENV{CLIENT_NAME}")
 endif()
 set(CLIENT_DISPLAY_NAME "${CLIENT_NAME}")
 if(NOT CLIENT_DISPLAY_NAME)
-  set(CLIENT_DISPLAY_NAME "FlClash")
+  set(CLIENT_DISPLAY_NAME "GVBoard")
 endif()
 configure_file(
   "${CMAKE_CURRENT_SOURCE_DIR}/runner/build_config.h.in"
@@ -124,8 +124,8 @@ set(CORE_ARTIFACTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../libclash/windows")
 # opaque MSB3073; only a Debug install with a changed Helper stops it, matched
 # by path so a Helper registered from an installed release is left alone.
 install(CODE "
-  set(helper_src \"${CORE_ARTIFACTS_DIR}/FlClashHelperService.exe\")
-  set(helper_dst \"${INSTALL_BUNDLE_LIB_DIR}/FlClashHelperService.exe\")
+  set(helper_src \"${CORE_ARTIFACTS_DIR}/GVBoardHelperService.exe\")
+  set(helper_dst \"${INSTALL_BUNDLE_LIB_DIR}/GVBoardHelperService.exe\")
   if(\"\${CMAKE_INSTALL_CONFIG_NAME}\" STREQUAL \"Debug\" AND EXISTS \"\${helper_dst}\")
     file(SHA256 \"\${helper_src}\" helper_src_hash)
     file(SHA256 \"\${helper_dst}\" helper_dst_hash)
@@ -133,14 +133,14 @@ install(CODE "
       message(STATUS \"Stopping the Helper running from \${helper_dst} before installing the Debug build\")
       file(TO_NATIVE_PATH \"\${helper_dst}\" helper_dst_native)
       execute_process(COMMAND powershell -NoProfile -NonInteractive -Command
-        \"Get-Process -Name FlClashHelperService -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '\${helper_dst_native}' } | Stop-Process -Force\"
+        \"Get-Process -Name GVBoardHelperService -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '\${helper_dst_native}' } | Stop-Process -Force\"
         OUTPUT_QUIET ERROR_QUIET)
     endif()
   endif()
 " COMPONENT Runtime)
 install(FILES
-  "${CORE_ARTIFACTS_DIR}/FlClashCore.exe"
-  "${CORE_ARTIFACTS_DIR}/FlClashHelperService.exe"
+  "${CORE_ARTIFACTS_DIR}/GVBoardCore.exe"
+  "${CORE_ARTIFACTS_DIR}/GVBoardHelperService.exe"
   "${CORE_ARTIFACTS_DIR}/manifest.json"
   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)

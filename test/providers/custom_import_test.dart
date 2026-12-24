@@ -2,18 +2,18 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/native.dart';
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/core/controller.dart';
-import 'package:fl_clash/core/interface.dart';
-import 'package:fl_clash/database/database.dart' as db;
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/l10n/l10n.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/action.dart';
-import 'package:fl_clash/providers/core.dart';
-import 'package:fl_clash/providers/database.dart';
-import 'package:fl_clash/providers/state.dart';
-import 'package:fl_clash/state.dart';
+import 'package:gvboard/common/common.dart';
+import 'package:gvboard/core/controller.dart';
+import 'package:gvboard/core/interface.dart';
+import 'package:gvboard/database/database.dart' as db;
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/l10n/l10n.dart';
+import 'package:gvboard/models/models.dart';
+import 'package:gvboard/providers/action.dart';
+import 'package:gvboard/providers/core.dart';
+import 'package:gvboard/providers/database.dart';
+import 'package:gvboard/providers/state.dart';
+import 'package:gvboard/state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
@@ -684,7 +684,7 @@ tun:
 
     setUp(() async {
       await AppLocalizations.load(const Locale('en'));
-      home = Directory.systemTemp.createTempSync('flclash-custom-import-');
+      home = Directory.systemTemp.createTempSync('gvboard-custom-import-');
       await useAppPaths(home);
       testDatabase = db.Database(NativeDatabase.memory());
       db.database = testDatabase;

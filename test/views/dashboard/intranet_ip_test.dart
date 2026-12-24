@@ -1,8 +1,8 @@
-import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/views/dashboard/layout.dart';
-import 'package:fl_clash/views/dashboard/widgets/card.dart';
-import 'package:fl_clash/views/dashboard/widgets/intranet_ip.dart';
+import 'package:gvboard/providers/providers.dart';
+import 'package:gvboard/state.dart';
+import 'package:gvboard/views/dashboard/layout.dart';
+import 'package:gvboard/views/dashboard/widgets/card.dart';
+import 'package:gvboard/views/dashboard/widgets/intranet_ip.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

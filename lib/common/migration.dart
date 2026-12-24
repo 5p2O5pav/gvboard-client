@@ -1,8 +1,8 @@
-import 'package:fl_clash/common/constant.dart';
-import 'package:fl_clash/database/database.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/ui/color.dart';
+import 'package:gvboard/common/constant.dart';
+import 'package:gvboard/database/database.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/models/models.dart';
+import 'package:gvboard/ui/color.dart';
 
 import 'preferences.dart';
 import 'task.dart';

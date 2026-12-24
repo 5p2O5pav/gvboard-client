@@ -1,12 +1,12 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:fl_clash/ui/context.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/ui/l10n.dart';
-import 'package:fl_clash/ui/models.dart';
-import 'package:fl_clash/ui/motion.dart';
-import 'package:fl_clash/ui/shape.dart';
+import 'package:gvboard/ui/context.dart';
+import 'package:gvboard/ui/icons/icons.dart';
+import 'package:gvboard/ui/l10n.dart';
+import 'package:gvboard/ui/models.dart';
+import 'package:gvboard/ui/motion.dart';
+import 'package:gvboard/ui/shape.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';

@@ -1,17 +1,17 @@
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/core/controller.dart';
-import 'package:fl_clash/core/interface.dart';
-import 'package:fl_clash/core/method.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/features/form/form.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/pages/editor.dart';
-import 'package:fl_clash/views/config/providers.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:gvboard/common/common.dart';
+import 'package:gvboard/core/controller.dart';
+import 'package:gvboard/core/interface.dart';
+import 'package:gvboard/core/method.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/features/form/form.dart';
+import 'package:gvboard/models/models.dart';
+import 'package:gvboard/providers/providers.dart';
+import 'package:gvboard/state.dart';
+import 'package:gvboard/pages/editor.dart';
+import 'package:gvboard/views/config/providers.dart';
+import 'package:gvboard/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -107,7 +107,7 @@ void main() {
   late Directory home;
 
   setUpAll(() async {
-    home = Directory.systemTemp.createTempSync('flclash-rule-sets-view-');
+    home = Directory.systemTemp.createTempSync('gvboard-rule-sets-view-');
     await useAppPaths(home);
   });
 

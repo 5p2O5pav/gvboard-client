@@ -1,9 +1,9 @@
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/providers/database.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/views/config/general.dart';
+import 'package:gvboard/models/models.dart';
+import 'package:gvboard/providers/app.dart';
+import 'package:gvboard/providers/config.dart';
+import 'package:gvboard/providers/database.dart';
+import 'package:gvboard/state.dart';
+import 'package:gvboard/views/config/general.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

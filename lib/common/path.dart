@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
+import 'package:gvboard/common/common.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
@@ -24,7 +24,7 @@ class AppPath {
   /// profile is read-only, and for portable installs. Unset keeps the platform
   /// default.
   static String? get dataDirOverride {
-    final value = Platform.environment['FLCLASH_DATA_DIR'];
+    final value = Platform.environment['GVBOARD_DATA_DIR'];
     if (value == null || value.trim().isEmpty) {
       return null;
     }
@@ -87,7 +87,7 @@ class AppPath {
   }
 
   String get corePath {
-    return join(executableDirPath, 'FlClashCore$executableExtension');
+    return join(executableDirPath, 'GVBoardCore$executableExtension');
   }
 
   String get helperPath {
@@ -116,7 +116,7 @@ class AppPath {
 
   Future<String> get lockFilePath async {
     final homeDirPath = await appPath.homeDirPath;
-    return join(homeDirPath, 'FlClash.lock');
+    return join(homeDirPath, 'GVBoard.lock');
   }
 
   Future<String> get configFilePath async {

@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:fl_clash/ui/context.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/ui/inherited.dart';
-import 'package:fl_clash/ui/metrics.dart';
-import 'package:fl_clash/ui/shape.dart';
-import 'package:fl_clash/ui/surface.dart';
+import 'package:gvboard/ui/context.dart';
+import 'package:gvboard/ui/icons/icons.dart';
+import 'package:gvboard/ui/inherited.dart';
+import 'package:gvboard/ui/metrics.dart';
+import 'package:gvboard/ui/shape.dart';
+import 'package:gvboard/ui/surface.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';

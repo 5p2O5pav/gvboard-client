@@ -1,7 +1,7 @@
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/ui/typography.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/models/models.dart';
+import 'package:gvboard/state.dart';
+import 'package:gvboard/ui/typography.dart';
 import 'package:flutter/widgets.dart';
 
 const proxyGridSpacing = 8.0;

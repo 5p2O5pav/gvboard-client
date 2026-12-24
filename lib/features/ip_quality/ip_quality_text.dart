@@ -1,7 +1,7 @@
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/providers/ip_quality.dart';
-import 'package:fl_clash/ui/ui.dart';
+import 'package:gvboard/models/models.dart';
+import 'package:gvboard/providers/config.dart';
+import 'package:gvboard/providers/ip_quality.dart';
+import 'package:gvboard/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 

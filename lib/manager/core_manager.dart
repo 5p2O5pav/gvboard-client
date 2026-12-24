@@ -1,16 +1,16 @@
 import 'dart:async';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/core/core.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/action.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/providers/core.dart';
-import 'package:fl_clash/providers/database.dart';
-import 'package:fl_clash/providers/route_state.dart';
-import 'package:fl_clash/providers/state.dart';
+import 'package:gvboard/common/common.dart';
+import 'package:gvboard/core/core.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/models/models.dart';
+import 'package:gvboard/providers/action.dart';
+import 'package:gvboard/providers/app.dart';
+import 'package:gvboard/providers/config.dart';
+import 'package:gvboard/providers/core.dart';
+import 'package:gvboard/providers/database.dart';
+import 'package:gvboard/providers/route_state.dart';
+import 'package:gvboard/providers/state.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:animations/animations.dart';
-import 'package:fl_clash/ui/context.dart';
-import 'package:fl_clash/ui/deferred_push.dart';
-import 'package:fl_clash/ui/drag_back.dart';
-import 'package:fl_clash/ui/keyboard_inset_hold.dart';
-import 'package:fl_clash/ui/page_transition.dart';
-import 'package:fl_clash/ui/sheet_navigator.dart';
+import 'package:gvboard/ui/context.dart';
+import 'package:gvboard/ui/deferred_push.dart';
+import 'package:gvboard/ui/drag_back.dart';
+import 'package:gvboard/ui/keyboard_inset_hold.dart';
+import 'package:gvboard/ui/page_transition.dart';
+import 'package:gvboard/ui/sheet_navigator.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 

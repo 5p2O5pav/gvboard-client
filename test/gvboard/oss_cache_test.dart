@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:fl_clash/oss/oss.dart';
+import 'package:gvboard/oss/oss.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

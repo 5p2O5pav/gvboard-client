@@ -1,12 +1,12 @@
 import 'dart:math' as math;
 
-import 'package:fl_clash/ui/context.dart';
-import 'package:fl_clash/ui/focus.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/ui/measure.dart';
-import 'package:fl_clash/ui/metrics.dart';
-import 'package:fl_clash/ui/shape.dart';
-import 'package:fl_clash/ui/surface.dart';
+import 'package:gvboard/ui/context.dart';
+import 'package:gvboard/ui/focus.dart';
+import 'package:gvboard/ui/icons/icons.dart';
+import 'package:gvboard/ui/measure.dart';
+import 'package:gvboard/ui/metrics.dart';
+import 'package:gvboard/ui/shape.dart';
+import 'package:gvboard/ui/surface.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 

@@ -1,7 +1,7 @@
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/l10n/l10n.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:gvboard/common/common.dart';
+import 'package:gvboard/l10n/l10n.dart';
+import 'package:gvboard/ui/icons/icons.dart';
+import 'package:gvboard/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'batch_section.dart';

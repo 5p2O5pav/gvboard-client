@@ -1,7 +1,7 @@
-import 'package:fl_clash/features/form/rule_preset.dart';
-import 'package:fl_clash/l10n/l10n.dart';
-import 'package:fl_clash/models/clash_config.dart';
-import 'package:fl_clash/providers/app.dart';
+import 'package:gvboard/features/form/rule_preset.dart';
+import 'package:gvboard/l10n/l10n.dart';
+import 'package:gvboard/models/clash_config.dart';
+import 'package:gvboard/providers/app.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

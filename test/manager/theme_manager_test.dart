@@ -1,6 +1,6 @@
-import 'package:fl_clash/manager/theme_manager.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/config.dart';
+import 'package:gvboard/manager/theme_manager.dart';
+import 'package:gvboard/models/models.dart';
+import 'package:gvboard/providers/config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

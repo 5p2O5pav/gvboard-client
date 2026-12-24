@@ -1,10 +1,10 @@
 import 'dart:math' as math;
 
-import 'package:fl_clash/ui/color.dart';
-import 'package:fl_clash/ui/drag_back.dart';
-import 'package:fl_clash/ui/shape.dart';
-import 'package:fl_clash/ui/sheet_navigator.dart';
-import 'package:fl_clash/ui/surface.dart';
+import 'package:gvboard/ui/color.dart';
+import 'package:gvboard/ui/drag_back.dart';
+import 'package:gvboard/ui/shape.dart';
+import 'package:gvboard/ui/sheet_navigator.dart';
+import 'package:gvboard/ui/surface.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 

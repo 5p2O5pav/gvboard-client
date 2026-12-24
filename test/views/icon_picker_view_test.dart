@@ -1,11 +1,11 @@
 import 'package:drift/native.dart';
-import 'package:fl_clash/database/database.dart' hide IconSets;
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/views/profiles/custom/icon.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:gvboard/database/database.dart' hide IconSets;
+import 'package:gvboard/models/models.dart';
+import 'package:gvboard/providers/providers.dart';
+import 'package:gvboard/state.dart';
+import 'package:gvboard/ui/icons/icons.dart';
+import 'package:gvboard/views/profiles/custom/icon.dart';
+import 'package:gvboard/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

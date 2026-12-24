@@ -1,9 +1,9 @@
-import 'package:fl_clash/ui/context.dart';
-import 'package:fl_clash/ui/inherited.dart';
-import 'package:fl_clash/ui/liquid_glass.dart';
-import 'package:fl_clash/ui/navigation_dock.dart';
-import 'package:fl_clash/ui/shape.dart';
-import 'package:fl_clash/ui/surface.dart';
+import 'package:gvboard/ui/context.dart';
+import 'package:gvboard/ui/inherited.dart';
+import 'package:gvboard/ui/liquid_glass.dart';
+import 'package:gvboard/ui/navigation_dock.dart';
+import 'package:gvboard/ui/shape.dart';
+import 'package:gvboard/ui/surface.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Floats [bar] over the foot of [body] as a sheet's docked search floats,

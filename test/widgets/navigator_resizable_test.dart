@@ -1,7 +1,7 @@
-import 'package:fl_clash/ui/inherited.dart';
-import 'package:fl_clash/ui/navigator_resizable.dart';
-import 'package:fl_clash/ui/paged_sheet.dart';
-import 'package:fl_clash/ui/sheet.dart';
+import 'package:gvboard/ui/inherited.dart';
+import 'package:gvboard/ui/navigator_resizable.dart';
+import 'package:gvboard/ui/paged_sheet.dart';
+import 'package:gvboard/ui/sheet.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

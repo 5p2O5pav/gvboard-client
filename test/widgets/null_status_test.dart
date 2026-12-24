@@ -1,9 +1,9 @@
-import 'package:fl_clash/common/app_localizations.dart';
-import 'package:fl_clash/l10n/l10n.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/ui/null_status.dart';
-import 'package:fl_clash/ui/paged_sheet.dart';
-import 'package:fl_clash/ui/sheet.dart';
+import 'package:gvboard/common/app_localizations.dart';
+import 'package:gvboard/l10n/l10n.dart';
+import 'package:gvboard/providers/app.dart';
+import 'package:gvboard/ui/null_status.dart';
+import 'package:gvboard/ui/paged_sheet.dart';
+import 'package:gvboard/ui/sheet.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:fl_clash/gvboard/gvboard.dart';
-import 'package:fl_clash/oss/oss.dart';
+import 'package:gvboard/gvboard/gvboard.dart';
+import 'package:gvboard/oss/oss.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _SequenceAdapter implements HttpClientAdapter {

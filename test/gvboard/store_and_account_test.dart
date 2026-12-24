@@ -1,10 +1,10 @@
-import 'package:fl_clash/account/account.dart';
-import 'package:fl_clash/gvboard/gvboard.dart';
-import 'package:fl_clash/providers/account.dart';
-import 'package:fl_clash/pages/auth.dart';
-import 'package:fl_clash/views/account.dart';
-import 'package:fl_clash/views/store.dart';
-import 'package:fl_clash/views/store_orders.dart';
+import 'package:gvboard/account/account.dart';
+import 'package:gvboard/gvboard/gvboard.dart';
+import 'package:gvboard/providers/account.dart';
+import 'package:gvboard/pages/auth.dart';
+import 'package:gvboard/views/account.dart';
+import 'package:gvboard/views/store.dart';
+import 'package:gvboard/views/store_orders.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';

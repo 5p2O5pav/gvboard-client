@@ -1,7 +1,7 @@
-import 'package:fl_clash/ui/context.dart';
-import 'package:fl_clash/ui/shape.dart';
-import 'package:fl_clash/ui/surface.dart';
-import 'package:fl_clash/ui/typography.dart';
+import 'package:gvboard/ui/context.dart';
+import 'package:gvboard/ui/shape.dart';
+import 'package:gvboard/ui/surface.dart';
+import 'package:gvboard/ui/typography.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SegmentedControl<T> extends StatelessWidget {

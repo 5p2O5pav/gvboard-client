@@ -1,8 +1,8 @@
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/manager/hotkey_manager.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/models/common.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/manager/hotkey_manager.dart';
+import 'package:gvboard/providers/app.dart';
+import 'package:gvboard/providers/config.dart';
+import 'package:gvboard/models/common.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';

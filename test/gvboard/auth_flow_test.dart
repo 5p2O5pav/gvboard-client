@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:fl_clash/account/account.dart';
-import 'package:fl_clash/gvboard/gvboard.dart';
-import 'package:fl_clash/oss/oss.dart';
-import 'package:fl_clash/pages/auth.dart';
-import 'package:fl_clash/providers/account.dart';
+import 'package:gvboard/account/account.dart';
+import 'package:gvboard/gvboard/gvboard.dart';
+import 'package:gvboard/oss/oss.dart';
+import 'package:gvboard/pages/auth.dart';
+import 'package:gvboard/providers/account.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -81,7 +81,7 @@ class _FakeOssRepository extends OssRepository {
 OssConfig _testConfig() => OssConfig.fromJson({
   'schema_version': 1,
   'oss_id': 'test',
-  'brand': {'name': 'FlClash'},
+  'brand': {'name': 'GVBoard'},
   'apis': [
     {'id': 'main', 'base_url': 'https://api.example.com'},
   ],
@@ -285,8 +285,8 @@ void main() {
       ),
     );
 
-    expect(find.text('FlClash'), findsOneWidget);
-    expect(find.text('Welcome to FlClash'), findsOneWidget);
+    expect(find.text('GVBoard'), findsOneWidget);
+    expect(find.text('Welcome to GVBoard'), findsOneWidget);
     await tester.tap(find.byTooltip('Refresh connection'));
     await tester.pumpAndSettle();
     expect(account.refreshCalls, 0);

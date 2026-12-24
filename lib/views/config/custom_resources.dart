@@ -1,10 +1,10 @@
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/ui/ui.dart';
-import 'package:fl_clash/views/config/filters.dart';
-import 'package:fl_clash/views/config/icon_sets.dart';
-import 'package:fl_clash/views/config/providers.dart';
-import 'package:fl_clash/views/profiles/custom/custom_proxies.dart';
+import 'package:gvboard/common/common.dart';
+import 'package:gvboard/ui/icons/icons.dart';
+import 'package:gvboard/ui/ui.dart';
+import 'package:gvboard/views/config/filters.dart';
+import 'package:gvboard/views/config/icon_sets.dart';
+import 'package:gvboard/views/config/providers.dart';
+import 'package:gvboard/views/profiles/custom/custom_proxies.dart';
 import 'package:material_ui/material_ui.dart';
 
 class CustomResourcesView extends StatelessWidget {

@@ -3,13 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/native.dart';
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/database/database.dart' as db;
-import 'package:fl_clash/l10n/l10n.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/action.dart';
-import 'package:fl_clash/providers/database.dart';
-import 'package:fl_clash/state.dart';
+import 'package:gvboard/common/common.dart';
+import 'package:gvboard/database/database.dart' as db;
+import 'package:gvboard/l10n/l10n.dart';
+import 'package:gvboard/models/models.dart';
+import 'package:gvboard/providers/action.dart';
+import 'package:gvboard/providers/database.dart';
+import 'package:gvboard/state.dart';
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -35,8 +35,8 @@ void main() {
   setUpAll(() async {
     await AppLocalizations.load(const Locale('en'));
     globalState.packageInfo = PackageInfo(
-      appName: 'FlClash',
-      packageName: 'com.follow.clash',
+      appName: 'GVBoard',
+      packageName: 'com.follow.gvboard',
       version: '1.0.0',
       buildNumber: '1',
     );

@@ -1,8 +1,8 @@
 import 'dart:ui';
 
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/l10n/l10n.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/l10n/l10n.dart';
+import 'package:gvboard/models/models.dart';
 import 'package:test/test.dart';
 
 void main() {

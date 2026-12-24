@@ -1,9 +1,9 @@
-import 'package:fl_clash/common/app_ports.dart';
-import 'package:fl_clash/common/constant.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/ui/icons/app_glyphs.dart';
-import 'package:fl_clash/views/views.dart';
+import 'package:gvboard/common/app_ports.dart';
+import 'package:gvboard/common/constant.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/models/models.dart';
+import 'package:gvboard/ui/icons/app_glyphs.dart';
+import 'package:gvboard/views/views.dart';
 import 'package:material_ui/material_ui.dart';
 
 class Navigation implements NavigationPort {

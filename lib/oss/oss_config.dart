@@ -30,7 +30,7 @@ class OssBrand {
 
   factory OssBrand.fromJson(Map<String, dynamic> json) {
     return OssBrand(
-      name: json['name'] as String? ?? 'FlClash',
+      name: json['name'] as String? ?? 'GVBoard',
       shortName: json['short_name'] as String?,
       logoUrl: json['logo_url'] as String?,
     );

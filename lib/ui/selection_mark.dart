@@ -1,6 +1,6 @@
-import 'package:fl_clash/ui/context.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/ui/shape.dart';
+import 'package:gvboard/ui/context.dart';
+import 'package:gvboard/ui/icons/icons.dart';
+import 'package:gvboard/ui/shape.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SelectionCheck extends StatelessWidget {

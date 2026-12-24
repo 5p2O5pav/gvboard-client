@@ -134,10 +134,10 @@ PowerShell 将 keystore 转成 Base64 的示例：
 仓库根目录的 `branding.yaml` 用于记录默认品牌信息：
 
 ```yaml
-name: FlClash
-binary_name: FlClash
-application_id: com.follow.clash
-version: 0.9.2
+name: GVBoard
+binary_name: GVBoard
+application_id: com.follow.gvboard
+version: 0.0.1
 build_number: 2026102401
 android_icon: assets/images/icon.png
 windows_icon: windows/runner/resources/app_icon.ico

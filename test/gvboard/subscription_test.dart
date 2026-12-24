@@ -1,5 +1,5 @@
-import 'package:fl_clash/gvboard/subscription.dart';
-import 'package:fl_clash/gvboard/user_center.dart';
+import 'package:gvboard/gvboard/subscription.dart';
+import 'package:gvboard/gvboard/user_center.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

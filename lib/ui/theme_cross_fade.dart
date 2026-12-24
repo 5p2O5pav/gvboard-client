@@ -1,6 +1,6 @@
 import 'dart:ui' as ui show Image;
 
-import 'package:fl_clash/ui/context.dart';
+import 'package:gvboard/ui/context.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 

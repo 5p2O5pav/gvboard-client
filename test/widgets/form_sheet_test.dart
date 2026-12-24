@@ -1,6 +1,6 @@
-import 'package:fl_clash/features/form/form.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/ui/ui.dart';
+import 'package:gvboard/features/form/form.dart';
+import 'package:gvboard/providers/app.dart';
+import 'package:gvboard/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 

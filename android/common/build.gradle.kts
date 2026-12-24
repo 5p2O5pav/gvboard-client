@@ -4,10 +4,10 @@ plugins {
     id("com.android.library")
 }
 
-val clientName = System.getenv("CLIENT_NAME") ?: "FlClash"
+val clientName = System.getenv("CLIENT_NAME") ?: "GVBoard"
 
 android {
-    namespace = "com.follow.clash.common"
+    namespace = "com.follow.gvboard.common"
     compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {

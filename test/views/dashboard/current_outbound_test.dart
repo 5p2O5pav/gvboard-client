@@ -1,21 +1,21 @@
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/ip_quality.dart';
-import 'package:fl_clash/common/service_probe.dart'
+import 'package:gvboard/common/common.dart';
+import 'package:gvboard/common/ip_quality.dart';
+import 'package:gvboard/common/service_probe.dart'
     show directOutbound, routedOutbound;
-import 'package:fl_clash/core/controller.dart';
-import 'package:fl_clash/core/interface.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/ip_quality.dart';
-import 'package:fl_clash/providers/outbound_ip.dart';
-import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/providers/routed_probe.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/views/dashboard/layout.dart';
-import 'package:fl_clash/views/dashboard/widgets/card.dart';
-import 'package:fl_clash/views/dashboard/widgets/current_outbound.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:gvboard/core/controller.dart';
+import 'package:gvboard/core/interface.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/ui/icons/icons.dart';
+import 'package:gvboard/models/models.dart';
+import 'package:gvboard/providers/ip_quality.dart';
+import 'package:gvboard/providers/outbound_ip.dart';
+import 'package:gvboard/providers/providers.dart';
+import 'package:gvboard/providers/routed_probe.dart';
+import 'package:gvboard/state.dart';
+import 'package:gvboard/views/dashboard/layout.dart';
+import 'package:gvboard/views/dashboard/widgets/card.dart';
+import 'package:gvboard/views/dashboard/widgets/current_outbound.dart';
+import 'package:gvboard/widgets/widgets.dart';
 import 'dart:async';
 import 'dart:math' as math;
 

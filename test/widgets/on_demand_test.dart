@@ -1,14 +1,14 @@
 import 'dart:async';
 
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/providers/on_demand.dart';
-import 'package:fl_clash/providers/state.dart';
-import 'package:fl_clash/l10n/l10n.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/views/config/on_demand.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:gvboard/providers/app.dart';
+import 'package:gvboard/providers/config.dart';
+import 'package:gvboard/providers/on_demand.dart';
+import 'package:gvboard/providers/state.dart';
+import 'package:gvboard/l10n/l10n.dart';
+import 'package:gvboard/state.dart';
+import 'package:gvboard/ui/icons/icons.dart';
+import 'package:gvboard/views/config/on_demand.dart';
+import 'package:gvboard/widgets/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

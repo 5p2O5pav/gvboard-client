@@ -1,10 +1,10 @@
 import 'dart:typed_data';
 
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/ui/liquid_glass.dart';
-import 'package:fl_clash/ui/navigation_dock.dart';
-import 'package:fl_clash/ui/popup.dart';
-import 'package:fl_clash/ui/surface.dart';
+import 'package:gvboard/ui/icons/icons.dart';
+import 'package:gvboard/ui/liquid_glass.dart';
+import 'package:gvboard/ui/navigation_dock.dart';
+import 'package:gvboard/ui/popup.dart';
+import 'package:gvboard/ui/surface.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kPressTimeout;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';

@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/pages/error.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/pages/error.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_api/rust_api.dart';
@@ -39,8 +39,8 @@ void main(List<String> args) {
         await RustLib.init();
         final version = await system.init();
         final container = await bootstrap.init(version);
-        await FlClashHttpOverrides.trustCoreRoots();
-        HttpOverrides.global = FlClashHttpOverrides(container);
+        await GVBoardHttpOverrides.trustCoreRoots();
+        HttpOverrides.global = GVBoardHttpOverrides(container);
         request.attach(container.read);
         runApp(
           UncontrolledProviderScope(

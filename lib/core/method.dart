@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:fl_clash/enum/enum.dart';
+import 'package:gvboard/enum/enum.dart';
 
 enum CoreMethod {
   message,

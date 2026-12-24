@@ -1,4 +1,4 @@
-package com.follow.clash.packages
+package com.follow.gvboard.packages
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals

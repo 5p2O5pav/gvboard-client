@@ -1,4 +1,4 @@
-import 'package:fl_clash/common/common.dart';
+import 'package:gvboard/common/common.dart';
 import 'package:flutter/services.dart';
 
 class BatteryOptimization {

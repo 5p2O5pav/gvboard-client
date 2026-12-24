@@ -1,5 +1,5 @@
-import 'package:fl_clash/common/proxy.dart';
-import 'package:fl_clash/providers/state.dart';
+import 'package:gvboard/common/proxy.dart';
+import 'package:gvboard/providers/state.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

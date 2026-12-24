@@ -1,8 +1,8 @@
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/views/dashboard/widgets/outbound_mode.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/providers/providers.dart';
+import 'package:gvboard/state.dart';
+import 'package:gvboard/views/dashboard/widgets/outbound_mode.dart';
+import 'package:gvboard/widgets/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

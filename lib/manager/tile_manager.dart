@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:fl_clash/common/app_localizations.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/plugins/app.dart';
-import 'package:fl_clash/plugins/tile.dart';
-import 'package:fl_clash/providers/providers.dart';
+import 'package:gvboard/common/app_localizations.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/plugins/app.dart';
+import 'package:gvboard/plugins/tile.dart';
+import 'package:gvboard/providers/providers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

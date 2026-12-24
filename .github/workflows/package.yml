@@ -6,19 +6,19 @@ on:
       name:
         description: Application display name
         required: true
-        default: FlClash
+        default: GVBoard
       binary_name:
         description: Windows executable name without .exe
         required: true
-        default: FlClash
+        default: GVBoard
       application_id:
         description: Android application ID
         required: true
-        default: com.follow.clash
+        default: com.follow.gvboard
       version:
         description: Version name, for example 1.0.0
         required: true
-        default: 0.9.2
+        default: 0.0.1
       build_number:
         description: Android version code
         required: true

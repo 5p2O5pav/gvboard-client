@@ -1,15 +1,15 @@
 import 'dart:io';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/features/form/form.dart';
-import 'package:fl_clash/l10n/l10n.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/views/profiles/custom/members.dart';
-import 'package:fl_clash/views/profiles/custom/quick_edit.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:gvboard/common/common.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/features/form/form.dart';
+import 'package:gvboard/l10n/l10n.dart';
+import 'package:gvboard/models/models.dart';
+import 'package:gvboard/providers/providers.dart';
+import 'package:gvboard/ui/icons/icons.dart';
+import 'package:gvboard/views/profiles/custom/members.dart';
+import 'package:gvboard/views/profiles/custom/quick_edit.dart';
+import 'package:gvboard/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

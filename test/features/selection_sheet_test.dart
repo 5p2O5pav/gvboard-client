@@ -1,8 +1,8 @@
-import 'package:fl_clash/features/form/form.dart';
-import 'package:fl_clash/l10n/l10n.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:gvboard/features/form/form.dart';
+import 'package:gvboard/l10n/l10n.dart';
+import 'package:gvboard/providers/app.dart';
+import 'package:gvboard/state.dart';
+import 'package:gvboard/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 

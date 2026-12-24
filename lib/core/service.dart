@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:fl_clash/common/constant.dart';
-import 'package:fl_clash/common/system.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/core.dart';
+import 'package:gvboard/common/constant.dart';
+import 'package:gvboard/common/system.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/models/core.dart';
 import 'package:flutter/foundation.dart';
 
 import 'desktop/helper_client.dart';

@@ -1,6 +1,6 @@
-import 'package:fl_clash/application.dart';
-import 'package:fl_clash/manager/hotkey_manager.dart';
-import 'package:fl_clash/manager/manager.dart';
+import 'package:gvboard/application.dart';
+import 'package:gvboard/manager/hotkey_manager.dart';
+import 'package:gvboard/manager/manager.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 

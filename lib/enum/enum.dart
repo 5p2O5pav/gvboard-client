@@ -2,11 +2,11 @@
 
 import 'dart:io';
 
-import 'package:fl_clash/common/context.dart';
-import 'package:fl_clash/common/system.dart';
-import 'package:fl_clash/ui/color.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/ui/surface.dart';
+import 'package:gvboard/common/context.dart';
+import 'package:gvboard/common/system.dart';
+import 'package:gvboard/ui/color.dart';
+import 'package:gvboard/ui/icons/icons.dart';
+import 'package:gvboard/ui/surface.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -873,7 +873,6 @@ enum LoadingTag {
   backup_restore,
   access,
   proxies,
-  checkUpdate,
 }
 
 enum CoreStatus { connecting, connected, disconnected }

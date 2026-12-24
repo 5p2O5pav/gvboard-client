@@ -1,7 +1,7 @@
 import 'package:drift/native.dart';
-import 'package:fl_clash/database/database.dart' as fl;
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/models.dart';
+import 'package:gvboard/database/database.dart' as fl;
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 

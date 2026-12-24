@@ -750,20 +750,20 @@ class AppLocalizations {
     );
   }
 
-  /// `Receiving a link from your phone needs the Nearby devices permission, which lets FlClash reach the local network. Turn it on in the app's settings.`
+  /// `Receiving a link from your phone needs the Nearby devices permission, which lets GVBoard reach the local network. Turn it on in the app's settings.`
   String get sendFromPhonePermissionDenied {
     return Intl.message(
-      'Receiving a link from your phone needs the Nearby devices permission, which lets FlClash reach the local network. Turn it on in the app\'s settings.',
+      'Receiving a link from your phone needs the Nearby devices permission, which lets GVBoard reach the local network. Turn it on in the app\'s settings.',
       name: 'sendFromPhonePermissionDenied',
       desc: '',
       args: [],
     );
   }
 
-  /// `Send a link to FlClash`
+  /// `Send a link to GVBoard`
   String get sendFromPhonePageTitle {
     return Intl.message(
-      'Send a link to FlClash',
+      'Send a link to GVBoard',
       name: 'sendFromPhonePageTitle',
       desc: '',
       args: [],
@@ -805,10 +805,10 @@ class AppLocalizations {
     );
   }
 
-  /// `Scan with FlClash on another device to import this profile.`
+  /// `Scan with GVBoard on another device to import this profile.`
   String get shareQrcodeTip {
     return Intl.message(
-      'Scan with FlClash on another device to import this profile.',
+      'Scan with GVBoard on another device to import this profile.',
       name: 'shareQrcodeTip',
       desc: '',
       args: [],
@@ -1199,41 +1199,6 @@ class AppLocalizations {
       desc: '',
       args: [],
     );
-  }
-
-  /// `Check for updates`
-  String get checkUpdate {
-    return Intl.message(
-      'Check for updates',
-      name: 'checkUpdate',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `New version found`
-  String get discoverNewVersion {
-    return Intl.message(
-      'New version found',
-      name: 'discoverNewVersion',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `The app is already up to date`
-  String get checkUpdateError {
-    return Intl.message(
-      'The app is already up to date',
-      name: 'checkUpdateError',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Download`
-  String get goDownload {
-    return Intl.message('Download', name: 'goDownload', desc: '', args: []);
   }
 
   /// `Unknown`
@@ -2466,10 +2431,10 @@ class AppLocalizations {
     return Intl.message('Disclaimer', name: 'disclaimer', desc: '', args: []);
   }
 
-  /// `Before using FlClash ("the Software"), please read this statement carefully and make sure you understand all of it. Tapping "Agree" means you have read, understood, and accept every term below. If you do not agree, tap "Exit" and stop using the Software.`
+  /// `Before using GVBoard ("the Software"), please read this statement carefully and make sure you understand all of it. Tapping "Agree" means you have read, understood, and accept every term below. If you do not agree, tap "Exit" and stop using the Software.`
   String get disclaimerDesc {
     return Intl.message(
-      'Before using FlClash ("the Software"), please read this statement carefully and make sure you understand all of it. Tapping "Agree" means you have read, understood, and accept every term below. If you do not agree, tap "Exit" and stop using the Software.',
+      'Before using GVBoard ("the Software"), please read this statement carefully and make sure you understand all of it. Tapping "Agree" means you have read, understood, and accept every term below. If you do not agree, tap "Exit" and stop using the Software.',
       name: 'disclaimerDesc',
       desc: '',
       args: [],
@@ -4846,10 +4811,10 @@ class AppLocalizations {
     );
   }
 
-  /// `Helper service unavailable; TUN mode cannot be enabled. Reinstall FlClash to restore it.`
+  /// `Helper service unavailable; TUN mode cannot be enabled. Reinstall GVBoard to restore it.`
   String get helperCorruptTip {
     return Intl.message(
-      'Helper service unavailable; TUN mode cannot be enabled. Reinstall FlClash to restore it.',
+      'Helper service unavailable; TUN mode cannot be enabled. Reinstall GVBoard to restore it.',
       name: 'helperCorruptTip',
       desc: '',
       args: [],
@@ -4876,20 +4841,20 @@ class AppLocalizations {
     );
   }
 
-  /// `Windows refused to run FlClashCore.exe (error {code}). An app control policy such as Smart App Control or AppLocker blocks unsigned programs; allow FlClash in that policy or turn it off, then try again.`
+  /// `Windows refused to run GVBoardCore.exe (error {code}). An app control policy such as Smart App Control or AppLocker blocks unsigned programs; allow GVBoard in that policy or turn it off, then try again.`
   String coreBlockedByPolicyTip(Object code) {
     return Intl.message(
-      'Windows refused to run FlClashCore.exe (error $code). An app control policy such as Smart App Control or AppLocker blocks unsigned programs; allow FlClash in that policy or turn it off, then try again.',
+      'Windows refused to run GVBoardCore.exe (error $code). An app control policy such as Smart App Control or AppLocker blocks unsigned programs; allow GVBoard in that policy or turn it off, then try again.',
       name: 'coreBlockedByPolicyTip',
       desc: '',
       args: [code],
     );
   }
 
-  /// `Windows Smart App Control blocked FlClashCore.exe because it is not signed. Open Windows Security → App & browser control → Smart App Control settings, choose Off, then start FlClash again. Smart App Control cannot be turned back on without reinstalling Windows.`
+  /// `Windows Smart App Control blocked GVBoardCore.exe because it is not signed. Open Windows Security → App & browser control → Smart App Control settings, choose Off, then start GVBoard again. Smart App Control cannot be turned back on without reinstalling Windows.`
   String get coreBlockedBySmartAppControlTip {
     return Intl.message(
-      'Windows Smart App Control blocked FlClashCore.exe because it is not signed. Open Windows Security → App & browser control → Smart App Control settings, choose Off, then start FlClash again. Smart App Control cannot be turned back on without reinstalling Windows.',
+      'Windows Smart App Control blocked GVBoardCore.exe because it is not signed. Open Windows Security → App & browser control → Smart App Control settings, choose Off, then start GVBoard again. Smart App Control cannot be turned back on without reinstalling Windows.',
       name: 'coreBlockedBySmartAppControlTip',
       desc: '',
       args: [],
@@ -5856,56 +5821,6 @@ class AppLocalizations {
       name: 'proxyGroupsCount',
       desc: '',
       args: [count, label],
-    );
-  }
-
-  /// `Breaking changes`
-  String get changelogBreaking {
-    return Intl.message(
-      'Breaking changes',
-      name: 'changelogBreaking',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `New features`
-  String get changelogFeatures {
-    return Intl.message(
-      'New features',
-      name: 'changelogFeatures',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Bug fixes`
-  String get changelogFixes {
-    return Intl.message(
-      'Bug fixes',
-      name: 'changelogFixes',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Performance`
-  String get changelogPerformance {
-    return Intl.message(
-      'Performance',
-      name: 'changelogPerformance',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Reverts`
-  String get changelogReverts {
-    return Intl.message(
-      'Reverts',
-      name: 'changelogReverts',
-      desc: '',
-      args: [],
     );
   }
 
@@ -6924,10 +6839,10 @@ class AppLocalizations {
     );
   }
 
-  /// `FlClash ran into an error while starting and can't continue. Copy the details to report the problem. If it keeps happening, clearing the data usually lets the app start again.`
+  /// `GVBoard ran into an error while starting and can't continue. Copy the details to report the problem. If it keeps happening, clearing the data usually lets the app start again.`
   String get initFailedTip {
     return Intl.message(
-      'FlClash ran into an error while starting and can\'t continue. Copy the details to report the problem. If it keeps happening, clearing the data usually lets the app start again.',
+      'GVBoard ran into an error while starting and can\'t continue. Copy the details to report the problem. If it keeps happening, clearing the data usually lets the app start again.',
       name: 'initFailedTip',
       desc: '',
       args: [],

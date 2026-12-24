@@ -8,4 +8,4 @@ export 'palette.dart';
 export 'record.dart';
 export 'record_table.dart';
 export 'subscription_info_view.dart';
-export 'package:fl_clash/ui/ui.dart';
+export 'package:gvboard/ui/ui.dart';

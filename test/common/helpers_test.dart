@@ -1,5 +1,5 @@
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/enum/enum.dart';
+import 'package:gvboard/common/common.dart';
+import 'package:gvboard/enum/enum.dart';
 import 'package:flutter/widgets.dart';
 import 'package:test/test.dart';
 
@@ -267,45 +267,6 @@ void main() {
     test('a larger minimum yields fewer columns', () {
       expect(getProfilesColumns(1000, minItemWidth: 320), 3);
       expect(getProfilesColumns(1000, minItemWidth: 480), 2);
-    });
-  });
-
-  group('parseReleaseBody', () {
-    test('extracts bullet points', () {
-      const body = '- Feature 1\n- Feature 2\n- Bug fix';
-      final result = parseReleaseBody(body);
-      expect(result, ['Feature 1', 'Feature 2', 'Bug fix']);
-    });
-
-    test('returns empty for null', () {
-      expect(parseReleaseBody(null), isEmpty);
-    });
-
-    test('ignores non-bullet lines', () {
-      const body = 'Header\n- Item 1\nFooter\n- Item 2';
-      final result = parseReleaseBody(body);
-      expect(result, ['Item 1', 'Item 2']);
-    });
-
-    test('stops at the changelog markers', () {
-      const body =
-          '$releaseNotesBeginMarker\n'
-          '### Features\n'
-          '- Item 1\n'
-          '$releaseNotesEndMarker\n'
-          '<a href="FlClash-0.8.96-android-arm64-v8a.apk">APK</a>\n'
-          '- Not part of the notes\n';
-
-      expect(parseReleaseBody(body), ['Item 1']);
-    });
-
-    test('ignores inline dashes in the download template', () {
-      const body =
-          '- Item 1\n'
-          '<img src="https://img.shields.io/badge/APK-ARMv8-168039.svg">\n'
-          '<td>Windows</td>\n';
-
-      expect(parseReleaseBody(body), ['Item 1']);
     });
   });
 

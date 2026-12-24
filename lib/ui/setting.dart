@@ -1,6 +1,6 @@
-import 'package:fl_clash/ui/context.dart';
-import 'package:fl_clash/ui/button.dart';
-import 'package:fl_clash/ui/typography.dart';
+import 'package:gvboard/ui/context.dart';
+import 'package:gvboard/ui/button.dart';
+import 'package:gvboard/ui/typography.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'card.dart';

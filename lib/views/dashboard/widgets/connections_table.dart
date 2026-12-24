@@ -1,19 +1,19 @@
 import 'dart:async';
 
-import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/core/controller.dart';
-import 'package:fl_clash/core/method.dart';
-import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/features/features.dart';
-import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/providers/core.dart';
-import 'package:fl_clash/views/connection/connections.dart';
-import 'package:fl_clash/views/connection/requests.dart';
-import 'package:fl_clash/views/dashboard/layout.dart';
-import 'package:fl_clash/views/dashboard/style.dart';
-import 'package:fl_clash/views/dns_queries.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:gvboard/common/common.dart';
+import 'package:gvboard/core/controller.dart';
+import 'package:gvboard/core/method.dart';
+import 'package:gvboard/enum/enum.dart';
+import 'package:gvboard/features/features.dart';
+import 'package:gvboard/models/models.dart';
+import 'package:gvboard/providers/app.dart';
+import 'package:gvboard/providers/core.dart';
+import 'package:gvboard/views/connection/connections.dart';
+import 'package:gvboard/views/connection/requests.dart';
+import 'package:gvboard/views/dashboard/layout.dart';
+import 'package:gvboard/views/dashboard/style.dart';
+import 'package:gvboard/views/dns_queries.dart';
+import 'package:gvboard/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 

@@ -1,6 +1,6 @@
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/widgets/widgets.dart';
+import 'package:gvboard/providers/app.dart';
+import 'package:gvboard/ui/icons/icons.dart';
+import 'package:gvboard/widgets/widgets.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

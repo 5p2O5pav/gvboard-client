@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/ui/sheet.dart';
-import 'package:fl_clash/ui/sheet_navigator.dart';
-import 'package:fl_clash/ui/side_sheet.dart';
+import 'package:gvboard/providers/app.dart';
+import 'package:gvboard/ui/sheet.dart';
+import 'package:gvboard/ui/sheet_navigator.dart';
+import 'package:gvboard/ui/side_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
