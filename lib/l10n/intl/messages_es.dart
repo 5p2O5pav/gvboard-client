@@ -1301,7 +1301,6 @@ class MessageLookup extends MessageLookupByLibrary {
     "networkTakeover": MessageLookupByLibrary.simpleMessage(
       "Control del tráfico",
     ),
-    "proxyMode": MessageLookupByLibrary.simpleMessage("Modo de proxy"),
     "networkTimeoutError": MessageLookupByLibrary.simpleMessage(
       "Se agotó el tiempo de espera de la solicitud. Comprueba tu red o el proxy e inténtalo de nuevo",
     ),

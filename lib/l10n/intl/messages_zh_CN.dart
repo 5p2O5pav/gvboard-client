@@ -945,7 +945,6 @@ class MessageLookup extends MessageLookupByLibrary {
     "networkServerError": m56,
     "networkSpeed": MessageLookupByLibrary.simpleMessage("网络速度"),
     "networkTakeover": MessageLookupByLibrary.simpleMessage("网络接管"),
-    "proxyMode": MessageLookupByLibrary.simpleMessage("代理模式"),
     "networkTimeoutError": MessageLookupByLibrary.simpleMessage(
       "请求超时，请检查网络或代理后重试",
     ),

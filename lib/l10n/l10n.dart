@@ -29,14 +29,9 @@ class AppLocalizations {
   static const AppLocalizationDelegate delegate = AppLocalizationDelegate();
 
   static Future<AppLocalizations> load(Locale locale) {
-    var name = (locale.countryCode?.isEmpty ?? false)
+    final name = (locale.countryCode?.isEmpty ?? false)
         ? locale.languageCode
         : locale.toString();
-    // The Chinese table is the only one generated, whatever form the locale
-    // reaches us in (zh, zh-CN, zh_TW, zh_Hans, ...).
-    if (name == 'zh' || name.startsWith('zh_') || name.startsWith('zh-')) {
-      name = 'zh_CN';
-    }
     final localeName = Intl.canonicalizedLocale(name);
     return initializeMessages(localeName).then((_) {
       Intl.defaultLocale = localeName;
@@ -7726,11 +7721,6 @@ class AppLocalizations {
       desc: '',
       args: [],
     );
-  }
-
-  /// `Proxy mode`
-  String get proxyMode {
-    return Intl.message('Proxy mode', name: 'proxyMode', desc: '', args: []);
   }
 
   /// `Port {port}`

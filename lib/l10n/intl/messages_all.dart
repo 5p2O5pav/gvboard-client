@@ -32,7 +32,6 @@ Map<String, LibraryLoader> _deferredLibraries = {
   'ja': () => new SynchronousFuture(null),
   'ko': () => new SynchronousFuture(null),
   'ru': () => new SynchronousFuture(null),
-  'zh': () => new SynchronousFuture(null),
   'zh_CN': () => new SynchronousFuture(null),
 };
 
@@ -50,8 +49,6 @@ MessageLookupByLibrary? _findExact(String localeName) {
       return messages_ko.messages;
     case 'ru':
       return messages_ru.messages;
-    case 'zh':
-      return messages_zh_cn.messages;
     case 'zh_CN':
       return messages_zh_cn.messages;
     default:

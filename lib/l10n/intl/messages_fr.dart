@@ -1298,7 +1298,6 @@ class MessageLookup extends MessageLookupByLibrary {
     "networkTakeover": MessageLookupByLibrary.simpleMessage(
       "Prise en charge du trafic",
     ),
-    "proxyMode": MessageLookupByLibrary.simpleMessage("Mode proxy"),
     "networkTimeoutError": MessageLookupByLibrary.simpleMessage(
       "La requête a expiré. Vérifiez votre réseau ou votre proxy, puis réessayez",
     ),

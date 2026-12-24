@@ -1206,7 +1206,6 @@ class MessageLookup extends MessageLookupByLibrary {
     "networkServerError": m56,
     "networkSpeed": MessageLookupByLibrary.simpleMessage("Network speed"),
     "networkTakeover": MessageLookupByLibrary.simpleMessage("Traffic takeover"),
-    "proxyMode": MessageLookupByLibrary.simpleMessage("Proxy mode"),
     "networkTimeoutError": MessageLookupByLibrary.simpleMessage(
       "The request timed out. Check your network or proxy, then try again",
     ),
