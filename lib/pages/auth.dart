@@ -696,19 +696,8 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                 ),
               ),
             ),
-          if (register && _settings == null)
-            if (_settingsFailed)
-              TextButton(
-                onPressed: () => unawaited(_loadSettings()),
-                child: Text(
-                  _t(
-                    '注册设置加载失败，点击重试',
-                    'Could not load registration settings. Retry',
-                  ),
-                ),
-              )
-            else
-              const LinearProgressIndicator(),
+          if (register && _settings == null && !_settingsFailed)
+            const LinearProgressIndicator(),
           if (error != null)
             Text(
               error,
