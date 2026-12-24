@@ -1,4 +1,3 @@
-import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
@@ -7,52 +6,12 @@ import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/widgets/card.dart';
 import 'package:fl_clash/views/dashboard/widgets/network_takeover.dart';
 import 'package:fl_clash/widgets/widgets.dart';
-import 'package:flutter/gestures.dart' show kPressTimeout;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/test_app.dart';
 import '../../helpers/test_profiles.dart';
-
-class _RowCase {
-  const _RowCase(
-    this.name,
-    this.card,
-    this.title,
-    this.read, {
-    this.initial = false,
-  });
-
-  final String name;
-  final Widget card;
-  final String title;
-  final bool Function(ProviderContainer container) read;
-  final bool initial;
-}
-
-final _rowCases = <_RowCase>[
-  _RowCase(
-    'system proxy',
-    const NetworkTakeoverCard(),
-    'System proxy',
-    (container) => container.read(networkSettingProvider).systemProxy,
-    initial: true,
-  ),
-  _RowCase(
-    'TUN',
-    const NetworkTakeoverCard(),
-    'TUN',
-    (container) => container.read(patchClashConfigProvider).tun.enable,
-  ),
-  _RowCase(
-    'VPN',
-    const VpnCard(),
-    'VPN',
-    (container) => container.read(vpnSettingProvider).enable,
-    initial: true,
-  ),
-];
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -86,127 +45,174 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Finder switchOf(_RowCase testCase) =>
-      find.byType(DashboardSwitch).at(testCase.name == 'TUN' ? 1 : 0);
+  bool systemProxy() => container.read(networkSettingProvider).systemProxy;
+  bool tun() => container.read(patchClashConfigProvider).tun.enable;
 
-  for (final testCase in _rowCases) {
-    testWidgets('the ${testCase.name} switch flips its setting both ways', (
-      tester,
-    ) async {
-      await pumpCard(tester, testCase.card);
-
-      expect(testCase.read(container), testCase.initial);
-      expect(
-        tester.widget<DashboardSwitch>(switchOf(testCase)).value,
-        testCase.initial,
-      );
-
-      await tester.tap(switchOf(testCase));
-      await tester.pumpAndSettle();
-      expect(testCase.read(container), !testCase.initial);
-      expect(
-        tester.widget<DashboardSwitch>(switchOf(testCase)).value,
-        !testCase.initial,
-      );
-
-      await tester.tap(switchOf(testCase));
-      await tester.pumpAndSettle();
-      expect(testCase.read(container), testCase.initial);
-    });
-
-    testWidgets('tapping the ${testCase.name} row flips it in place', (
-      tester,
-    ) async {
-      await pumpCard(tester, testCase.card);
-
-      await tester.tap(find.text(testCase.title).last);
-      await tester.pumpAndSettle();
-
-      expect(find.byType(CommonScaffold), findsNothing);
-      expect(testCase.read(container), !testCase.initial);
-    });
-  }
-
-  testWidgets('on glass a held switch turns its thumb into a lens', (
-    tester,
-  ) async {
-    await pumpCard(
-      tester,
-      const LiquidGlassScope(enabled: true, child: NetworkTakeoverCard()),
-    );
-    final tun = switchOf(_rowCases[1]);
-    Finder lensOf(Finder toggle) =>
-        find.descendant(of: toggle, matching: find.byType(LiquidGlass));
-
-    expect(find.byType(LiquidGlass), findsNothing);
-
-    final gesture = await tester.startGesture(tester.getCenter(tun));
-    await tester.pump(kPressTimeout);
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(lensOf(tun), findsOneWidget);
-    expect(lensOf(switchOf(_rowCases[0])), findsNothing);
-    await gesture.up();
-    await tester.pumpAndSettle();
-
-    expect(container.read(patchClashConfigProvider).tun.enable, isTrue);
-    expect(find.byType(LiquidGlass), findsNothing);
-  });
-
-  testWidgets('a row says what it is set to', (tester) async {
-    await pumpCard(tester, const NetworkTakeoverCard());
-
-    expect(find.text('Port 7890'), findsOneWidget);
-    expect(find.text(currentAppLocalizations.disabled), findsOneWidget);
-
-    await tester.tap(switchOf(_rowCases[1]));
-    await tester.pumpAndSettle();
-
-    expect(find.text(currentAppLocalizations.enabled), findsOneWidget);
-  });
-
-  testWidgets('narrow tiles drop their icons together before a title is cut '
-      'short', (tester) async {
-    Future<void> pumpTile(
-      double width, [
-      TakeoverSwitch kind = TakeoverSwitch.systemProxy,
-    ]) async {
+  testWidgets('Chinese locales label the switch 代理模式', (tester) async {
+    for (final locale in const [
+      Locale('zh'),
+      Locale('zh', 'CN'),
+      Locale('zh', 'TW'),
+    ]) {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
           child: TestApp(
-            child: Scaffold(
-              body: Align(
-                alignment: Alignment.topLeft,
-                child: SizedBox(
-                  width: width,
-                  height: 56,
-                  child: DashboardDensityScope(
-                    density: DashboardDensity.compact,
-                    scale: 1,
-                    child: NetworkTakeoverTile(kind),
-                  ),
+            locale: locale,
+            child: const Scaffold(body: ProxyModeCard()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('代理模式'), findsOneWidget);
+      expect(find.text('系统代理'), findsOneWidget);
+      expect(find.text('虚拟网卡'), findsOneWidget);
+      expect(find.text('Proxy mode'), findsNothing);
+    }
+  });
+
+  testWidgets('system proxy and virtual NIC are mutually exclusive', (
+    tester,
+  ) async {
+    await pumpCard(tester, const ProxyModeCard());
+
+    expect(systemProxy(), isTrue);
+    expect(tun(), isFalse);
+
+    await tester.tap(find.text('TUN').last);
+    await tester.pumpAndSettle();
+    expect(systemProxy(), isFalse);
+    expect(tun(), isTrue);
+
+    await tester.tap(find.text('TUN').last);
+    await tester.pumpAndSettle();
+    expect(systemProxy(), isFalse);
+    expect(tun(), isTrue);
+
+    await tester.tap(find.text('System proxy').last);
+    await tester.pumpAndSettle();
+    expect(systemProxy(), isTrue);
+    expect(tun(), isFalse);
+  });
+
+  testWidgets('choosing a mode repairs a state with both on or both off', (
+    tester,
+  ) async {
+    container
+        .read(networkSettingProvider.notifier)
+        .update((state) => state.copyWith(systemProxy: false));
+    container
+        .read(patchClashConfigProvider.notifier)
+        .update((state) => state.copyWith.tun(enable: false));
+    await pumpCard(tester, const ProxyModeCard());
+
+    await tester.tap(find.text('System proxy').last);
+    await tester.pumpAndSettle();
+    expect(systemProxy(), isTrue);
+    expect(tun(), isFalse);
+
+    container
+        .read(patchClashConfigProvider.notifier)
+        .update((state) => state.copyWith.tun(enable: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('System proxy').last);
+    await tester.pumpAndSettle();
+    expect(systemProxy(), isTrue);
+    expect(tun(), isFalse);
+
+    await tester.tap(find.text('TUN').last);
+    await tester.pumpAndSettle();
+    expect(systemProxy(), isFalse);
+    expect(tun(), isTrue);
+  });
+
+  testWidgets('the proxy mode info explains both modes', (tester) async {
+    await pumpCard(tester, const ProxyModeCard());
+
+    await tester.tap(find.byTooltip('代理模式说明'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(
+      find.textContaining(
+        '系统代理\n'
+        '让支持代理的软件自动使用代理\n'
+        '大多数浏览器和app都支持使用此模式\n'
+        '如果某些app无法使用，请切换虚拟网卡',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining(
+        '虚拟网卡\n'
+        '全面接管设备的网络流量，尽可能让更多软件都能使用代理',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('我知道了'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('the VPN switch flips its setting both ways', (tester) async {
+    await pumpCard(tester, const VpnCard());
+    final switchFinder = find.byType(DashboardSwitch);
+
+    expect(container.read(vpnSettingProvider).enable, isTrue);
+    expect(tester.widget<DashboardSwitch>(switchFinder).value, isTrue);
+
+    await tester.tap(switchFinder);
+    await tester.pumpAndSettle();
+    expect(container.read(vpnSettingProvider).enable, isFalse);
+    expect(tester.widget<DashboardSwitch>(switchFinder).value, isFalse);
+
+    await tester.tap(switchFinder);
+    await tester.pumpAndSettle();
+    expect(container.read(vpnSettingProvider).enable, isTrue);
+  });
+
+  testWidgets('tapping the VPN row flips it in place', (tester) async {
+    await pumpCard(tester, const VpnCard());
+
+    await tester.tap(find.text('VPN').last);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CommonScaffold), findsNothing);
+    expect(container.read(vpnSettingProvider).enable, isFalse);
+  });
+
+  testWidgets('the desktop proxy bar switches modes in its control row', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(
+          child: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 600,
+                height: 64,
+                child: DashboardDensityScope(
+                  density: DashboardDensity.standard,
+                  scale: 1,
+                  child: ProxyModeBar(),
                 ),
               ),
             ),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
-    }
-
-    await pumpTile(400);
-    expect(find.byType(ShapeBadge), findsOneWidget);
-
-    await pumpTile(160);
-    expect(find.byType(ShapeBadge), findsNothing);
-    expect(find.byType(DashboardSwitch), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('System proxy')).dx,
-      dashboardCardPadding(DashboardDensity.compact).left,
+      ),
     );
-    expect(tester.takeException(), isNull);
+    await tester.pumpAndSettle();
 
-    await pumpTile(200, TakeoverSwitch.tun);
-    expect(find.byType(ShapeBadge), findsNothing);
+    await tester.tap(find.text('TUN').last);
+    await tester.pumpAndSettle();
+    expect(systemProxy(), isFalse);
+    expect(tun(), isTrue);
+    expect(tester.takeException(), isNull);
   });
 }

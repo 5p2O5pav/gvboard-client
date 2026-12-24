@@ -1,5 +1,6 @@
-import 'dart:io';
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 
@@ -43,7 +44,15 @@ class GvboardApi {
 
   String get currentApiId => _endpoint.id;
 
-  Future<({List<String> suffixes, bool emailCode, bool inviteRequired})>
+  Future<
+    ({
+      List<String> suffixes,
+      bool emailCode,
+      bool inviteRequired,
+      bool closed,
+      String captchaKey,
+    })
+  >
   registrationOptions() async {
     Map<String, dynamic> site;
     try {
@@ -70,6 +79,7 @@ class GvboardApi {
     final register = site['register'];
     if (register is! Map) throw const FormatException('站点注册设置格式错误');
     final suffixes = register['email_suffixes'];
+    final captchaKey = register['captcha_key'];
     return (
       suffixes: [
         if (suffixes is List)
@@ -79,6 +89,8 @@ class GvboardApi {
       ],
       emailCode: register['email_code'] == true,
       inviteRequired: register['invite_required'] == true,
+      closed: register['closed'] == true,
+      captchaKey: captchaKey is String ? captchaKey.trim() : '',
     );
   }
 
@@ -171,7 +183,7 @@ class GvboardApi {
   }) async {
     await _request<Object?>(
       '/auth/reset-password',
-      data: {'email': email, 'password': password, 'code': code},
+      data: {'email': email, 'password': password, 'email_code': code},
       authenticated: false,
     );
   }
@@ -374,25 +386,39 @@ class GvboardApi {
                 ),
               )
               .timeout(Duration(seconds: config.network.apiTimeoutSeconds));
+          final statusCode = response.statusCode;
           final body = response.data;
-          if (response.statusCode != null && response.statusCode! >= 500) {
-            lastError = GvboardApiException(
-              'GVBoard 服务暂时不可用',
-              statusCode: response.statusCode,
-            );
+          if (statusCode != null && statusCode >= 500) {
+            final message = body is Map
+                ? _errorMessage(
+                    body.cast<String, dynamic>(),
+                    statusCode,
+                    fallback: 'GVBoard 服务暂时不可用',
+                  )
+                : 'GVBoard 服务暂时不可用';
+            lastError = GvboardApiException(message, statusCode: statusCode);
             continue;
           }
           if (body is! Map) {
             throw GvboardApiException(
-              'GVBoard 返回格式错误',
-              statusCode: response.statusCode,
+              statusCode == null
+                  ? 'GVBoard 返回格式错误'
+                  : 'GVBoard 返回格式错误（HTTP $statusCode）',
+              statusCode: statusCode,
             );
           }
           final envelope = body.cast<String, dynamic>();
-          if (response.statusCode == null || response.statusCode! >= 400) {
+          final envelopeCode = envelope['code'];
+          final failedEnvelope = envelopeCode is num && envelopeCode != 0;
+          if (statusCode == null || statusCode >= 400 || failedEnvelope) {
+            final errorStatus = statusCode != null && statusCode >= 400
+                ? statusCode
+                : failedEnvelope
+                ? envelopeCode.toInt()
+                : statusCode;
             throw GvboardApiException(
-              _errorMessage(envelope),
-              statusCode: response.statusCode,
+              _errorMessage(envelope, errorStatus),
+              statusCode: errorStatus,
             );
           }
           if (envelope['data'] is T) {
@@ -413,15 +439,62 @@ class GvboardApi {
       }
     }
     _apiIndex = start;
-    throw GvboardApiException('无法连接 GVBoard：$lastError');
+    if (lastError is GvboardApiException) {
+      final error = lastError;
+      throw GvboardApiException(
+        '无法连接 GVBoard：${error.message}',
+        statusCode: error.statusCode,
+      );
+    }
+    throw GvboardApiException(
+      '无法连接 GVBoard：${_networkErrorMessage(lastError)}',
+    );
   }
 
-  String _errorMessage(Map<String, dynamic> body) {
-    final error = body['error'];
-    if (error is Map && error['message'] is String) {
-      return error['message'] as String;
+  String _networkErrorMessage(Object? error) {
+    if (error is DioException) {
+      return switch (error.type) {
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.sendTimeout ||
+        DioExceptionType.receiveTimeout ||
+        DioExceptionType.transformTimeout => '连接超时',
+        DioExceptionType.badCertificate => 'TLS 证书错误',
+        DioExceptionType.connectionError => '网络连接失败',
+        DioExceptionType.cancel => '请求已取消',
+        DioExceptionType.badResponse =>
+          error.response?.statusCode == null
+              ? '服务器响应异常'
+              : '服务器响应异常（HTTP ${error.response!.statusCode}）',
+        DioExceptionType.unknown => '网络异常',
+      };
     }
-    if (body['message'] is String) return body['message'] as String;
-    return 'GVBoard 请求失败';
+    if (error is TimeoutException) return '连接超时';
+    return '网络异常';
+  }
+
+  String _errorMessage(
+    Map<String, dynamic> body,
+    int? statusCode, {
+    String? fallback,
+  }) {
+    final error = body['error'];
+    final candidates = <Object?>[
+      body['msg'],
+      if (error is Map) error['msg'],
+      if (error is Map) error['message'],
+      body['message'],
+      error,
+      body['detail'],
+    ];
+    for (final candidate in candidates) {
+      if (candidate is String && candidate.trim().isNotEmpty) {
+        return candidate.trim();
+      }
+    }
+    final code =
+        statusCode ??
+        (body['code'] is num ? (body['code'] as num).toInt() : null);
+    final base = fallback ?? 'GVBoard 请求失败';
+    return code == null ? base : '$base（HTTP $code）';
   }
 }

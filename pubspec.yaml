@@ -50,7 +50,7 @@ dependencies:
   ffi: ^2.2.0
 
   dio: ^5.11.1
-  desktop_webview_window: ^0.2.3
+  desktop_webview_window: ^0.4.3
   win32: ^6.4.0
   code_forge:
     path: plugins/code_forge

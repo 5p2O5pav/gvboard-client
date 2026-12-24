@@ -18,14 +18,6 @@ typedef _RowMetrics = ({
   bool subtitle,
 });
 
-const _RowMetrics _cardRowMetrics = (
-  padding: EdgeInsets.fromLTRB(10, 10, 12, 10),
-  titleStart: 14,
-  radius: 20,
-  icon: 38,
-  subtitle: true,
-);
-
 /// A tile's icon and switch sit as far in from its ends as from its edges, so
 /// a full pill keeps both concentric with its corners. Without the icon, the
 /// title lines up with the content of the cards above and below.
@@ -45,115 +37,152 @@ _RowMetrics _tileMetricsOf(DashboardDensity density) => density.isCompact
         subtitle: true,
       );
 
-enum TakeoverSwitch { systemProxy, tun }
+enum ProxyMode { systemProxy, tun }
 
-class _TakeoverRow extends ConsumerWidget {
-  const _TakeoverRow({
-    required this.kind,
-    required this.metrics,
-    required this.showIcon,
-    this.color,
-  });
+Glyph _glyphOf(ProxyMode mode) => switch (mode) {
+  ProxyMode.systemProxy => AppGlyphs.shuffle,
+  ProxyMode.tun => AppGlyphs.vpn,
+};
 
-  final TakeoverSwitch kind;
-  final _RowMetrics metrics;
-  final bool showIcon;
-  final Color? color;
+String _labelOf(BuildContext context, ProxyMode mode) => switch (mode) {
+  ProxyMode.systemProxy => context.appLocalizations.systemProxy,
+  ProxyMode.tun => context.appLocalizations.tun,
+};
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final appLocalizations = context.appLocalizations;
-    final systemProxy = kind == TakeoverSwitch.systemProxy;
-    final title = _titleOf(context, kind);
-    final value = systemProxy
-        ? ref.watch(networkSettingProvider.select((state) => state.systemProxy))
-        : ref.watch(
-            patchClashConfigProvider.select((state) => state.tun.enable),
-          );
-    final on = systemProxy
-        ? appLocalizations.portValue(
-            ref.watch(
-              patchClashConfigProvider.select((state) => state.mixedPort),
-            ),
-          )
-        : appLocalizations.enabled;
-    void change(bool value) => systemProxy
-        ? ref
-              .read(networkSettingProvider.notifier)
-              .update((state) => state.copyWith(systemProxy: value))
-        : ref
-              .read(patchClashConfigProvider.notifier)
-              .update((state) => state.copyWith.tun(enable: value));
-    return DashboardSwitchRow(
-      glyph: systemProxy ? AppGlyphs.shuffle : AppGlyphs.vpn,
-      title: title,
-      subtitle: metrics.subtitle
-          ? value
-                ? on
-                : appLocalizations.disabled
-          : null,
-      value: value,
-      iconSize: metrics.icon,
-      padding: showIcon
-          ? metrics.padding
-          : metrics.padding.copyWith(left: metrics.titleStart),
-      radius: metrics.radius,
-      color: color,
-      showIcon: showIcon,
-      onTap: () => change(!value),
-      onChanged: change,
-    );
+ProxyMode _selectedMode(WidgetRef ref) {
+  // Watching both settings keeps each provider alive while the card is shown,
+  // so writing the other one does not vanish with its auto-dispose.
+  final systemProxy = ref.watch(
+    networkSettingProvider.select((state) => state.systemProxy),
+  );
+  final tun = ref.watch(
+    patchClashConfigProvider.select((state) => state.tun.enable),
+  );
+  return switch ((systemProxy, tun)) {
+    (_, true) => ProxyMode.tun,
+    _ => ProxyMode.systemProxy,
+  };
+}
+
+/// The two takeover methods are exclusive: one is always selected, so the
+/// client cannot end up looking disconnected because both were turned off.
+void _changeProxyMode(WidgetRef ref, ProxyMode mode) {
+  if (mode == ProxyMode.systemProxy) {
+    ref
+        .read(patchClashConfigProvider.notifier)
+        .update(
+          (state) => state.copyWith(tun: state.tun.copyWith(enable: false)),
+        );
+    ref
+        .read(networkSettingProvider.notifier)
+        .update((state) => state.copyWith(systemProxy: true));
+  } else {
+    ref
+        .read(networkSettingProvider.notifier)
+        .update((state) => state.copyWith(systemProxy: false));
+    ref
+        .read(patchClashConfigProvider.notifier)
+        .update(
+          (state) => state.copyWith(tun: state.tun.copyWith(enable: true)),
+        );
   }
 }
 
-String _titleOf(BuildContext context, TakeoverSwitch kind) => switch (kind) {
-  TakeoverSwitch.systemProxy => context.appLocalizations.systemProxy,
-  TakeoverSwitch.tun => context.appLocalizations.tun,
-};
+Future<void> _showProxyModeInfo(BuildContext context) async {
+  await showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(context.appLocalizations.proxyMode),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: const Text(
+          '系统代理\n'
+          '让支持代理的软件自动使用代理\n'
+          '大多数浏览器和app都支持使用此模式\n'
+          '如果某些app无法使用，请切换虚拟网卡\n'
+          '\n'
+          '虚拟网卡\n'
+          '全面接管设备的网络流量，尽可能让更多软件都能使用代理',
+          softWrap: true,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('我知道了'),
+        ),
+      ],
+    ),
+  );
+}
 
-/// Both switches in one card, for the card list of a narrow window.
-class NetworkTakeoverCard extends StatelessWidget {
-  const NetworkTakeoverCard({super.key});
+class _ProxyModeInfoButton extends StatelessWidget {
+  const _ProxyModeInfoButton();
 
   @override
-  Widget build(BuildContext context) {
-    const metrics = _cardRowMetrics;
-    final appLocalizations = context.appLocalizations;
+  Widget build(BuildContext context) => DashboardIconButton(
+    glyph: AppGlyphs.info,
+    tooltip: '代理模式说明',
+    onPressed: () => _showProxyModeInfo(context),
+  );
+}
+
+class ProxyModeCard extends ConsumerWidget {
+  const ProxyModeCard({super.key});
+
+  static const _outer = 26.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final selected = _selectedMode(ref);
+    final tone = DashboardColors.of(context).tone;
+    final style = AppTextStyle.footnote.of(context, emphasized: true);
     return DashboardCard(
-      semanticLabel: appLocalizations.networkTakeover,
+      semanticLabel: context.appLocalizations.proxyMode,
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           DashboardCardHeader(
             glyph: AppGlyphs.shuffle,
-            title: appLocalizations.networkTakeover,
+            title: context.appLocalizations.proxyMode,
+            leading: const [_ProxyModeInfoButton()],
           ),
           const SizedBox(height: 12),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final showIcon = DashboardSwitchRow.iconFits(
-                context,
-                width: constraints.maxWidth,
-                iconSize: metrics.icon,
-                padding: metrics.padding,
-                titles: [
-                  for (final kind in TakeoverSwitch.values)
-                    _titleOf(context, kind),
-                ],
-              );
-              return Column(
-                spacing: 8,
-                children: [
-                  for (final kind in TakeoverSwitch.values)
-                    _TakeoverRow(
-                      kind: kind,
-                      metrics: metrics,
-                      showIcon: showIcon,
+          DashboardConnectedGroup(
+            children: [
+              for (final (index, item) in ProxyMode.values.indexed)
+                Expanded(
+                  child: DashboardConnectedButton(
+                    selected: item == selected,
+                    first: index == 0,
+                    last: index == ProxyMode.values.length - 1,
+                    outer: _outer,
+                    inner: 12,
+                    background: tone,
+                    semanticLabel: _labelOf(context, item),
+                    onTap: () => _changeProxyMode(ref, item),
+                    builder: (foreground) => SizedBox(
+                      height: 52,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        spacing: 2,
+                        children: [
+                          GlyphIcon(
+                            _glyphOf(item),
+                            size: 18,
+                            color: foreground,
+                          ),
+                          Text(
+                            _labelOf(context, item),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: style.copyWith(color: foreground),
+                          ),
+                        ],
+                      ),
                     ),
-                ],
-              );
-            },
+                  ),
+                ),
+            ],
           ),
         ],
       ),
@@ -161,31 +190,86 @@ class NetworkTakeoverCard extends StatelessWidget {
   }
 }
 
-/// One switch as a card of its own, in the desktop's control row.
-class NetworkTakeoverTile extends StatelessWidget {
-  const NetworkTakeoverTile(this.kind, {super.key});
+/// The desktop control row's proxy switch, matching the outbound mode bar.
+class ProxyModeBar extends ConsumerWidget {
+  const ProxyModeBar({super.key});
 
-  final TakeoverSwitch kind;
+  static const _inset = 8.0;
 
   @override
-  Widget build(BuildContext context) {
-    final metrics = _tileMetricsOf(DashboardDensityScope.of(context));
+  Widget build(BuildContext context, WidgetRef ref) {
+    final density = DashboardDensityScope.of(context);
+    final selected = _selectedMode(ref);
+    final appLocalizations = context.appLocalizations;
+    final outer = dashboardCardRadius(density) - _inset;
+    final style = AppTextStyle.subheadline.of(context, emphasized: true);
     return DashboardCard(
-      padding: EdgeInsets.zero,
+      semanticLabel: appLocalizations.proxyMode,
+      padding: EdgeInsetsDirectional.fromSTEB(
+        dashboardCardPadding(density).left,
+        _inset,
+        _inset,
+        _inset,
+      ),
       child: LayoutBuilder(
-        builder: (context, constraints) => _TakeoverRow(
-          kind: kind,
-          metrics: metrics,
-          color: Colors.transparent,
-          showIcon: DashboardSwitchRow.iconFits(
-            context,
-            width: constraints.maxWidth,
-            iconSize: metrics.icon,
-            padding: metrics.padding,
-            titles: [
-              for (final kind in TakeoverSwitch.values) _titleOf(context, kind),
-            ],
-          ),
+        builder: (context, constraints) => Row(
+          spacing: 16,
+          children: [
+            GlyphIcon(
+              AppGlyphs.shuffle,
+              size: 18,
+              color: context.colorScheme.onSurfaceVariant,
+            ),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth / 4),
+              child: Text(
+                appLocalizations.proxyMode,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: DashboardText.cardTitle(context),
+              ),
+            ),
+            const _ProxyModeInfoButton(),
+            Expanded(
+              child: DashboardConnectedGroup(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (index, item) in ProxyMode.values.indexed)
+                    Expanded(
+                      child: DashboardConnectedButton(
+                        selected: item == selected,
+                        first: index == 0,
+                        last: index == ProxyMode.values.length - 1,
+                        outer: outer,
+                        inner: 10,
+                        background: DashboardColors.of(context).tone,
+                        semanticLabel: _labelOf(context, item),
+                        onTap: () => _changeProxyMode(ref, item),
+                        builder: (foreground) => Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          spacing: 6,
+                          children: [
+                            GlyphIcon(
+                              _glyphOf(item),
+                              size: 18,
+                              color: foreground,
+                            ),
+                            Flexible(
+                              child: Text(
+                                _labelOf(context, item),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: style.copyWith(color: foreground),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

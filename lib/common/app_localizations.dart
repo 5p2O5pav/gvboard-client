@@ -115,7 +115,11 @@ String delayFailureText(int delay, AppLocalizations appLocalizations) {
 
 Locale? getLocaleForString(String? localString) {
   if (localString == null) return null;
-  final localSplit = localString.split('_');
+  final normalized = localString.replaceAll('-', '_');
+  final localSplit = normalized.split('_');
+  if (localSplit.first == 'zh') {
+    return Locale.fromSubtags(languageCode: 'zh', countryCode: 'CN');
+  }
   if (localSplit.length == 1) {
     return Locale(localSplit[0]);
   }

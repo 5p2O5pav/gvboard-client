@@ -398,7 +398,7 @@ void main() {
 
     final card = find.byType(ProfilesCard);
     final rise =
-        top(tester, card) - top(tester, find.byType(NetworkTakeoverCard)) - 10;
+        top(tester, card) - top(tester, find.byType(ProxyModeCard)) - 10;
     final gesture = await tester.startGesture(
       tester.getCenter(card),
       kind: PointerDeviceKind.mouse,
@@ -417,11 +417,11 @@ void main() {
       DashboardWidget.networkTakeover,
     ]);
 
-    await tester.tap(find.byTooltip('Remove Traffic takeover'));
+    await tester.tap(find.byTooltip('Remove Proxy mode'));
     await settle(tester);
 
     expect(saved(), isNot(contains(DashboardWidget.networkTakeover)));
-    expect(find.byTooltip('Add Traffic takeover'), findsOneWidget);
+    expect(find.byTooltip('Add Proxy mode'), findsOneWidget);
 
     await teardown(tester);
   });

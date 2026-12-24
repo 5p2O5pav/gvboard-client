@@ -163,10 +163,7 @@ class _DesktopDashboard extends StatelessWidget {
             SizedBox(height: height, child: child);
         final switches =
             DashboardWidget.networkTakeover.platforms.contains(platform)
-            ? const [
-                (1, NetworkTakeoverTile(TakeoverSwitch.systemProxy)),
-                (1, NetworkTakeoverTile(TakeoverSwitch.tun)),
-              ]
+            ? const [(2, ProxyModeBar())]
             : const [(2, VpnTile())];
         final half = columns ~/ 2;
         final summaries = row([

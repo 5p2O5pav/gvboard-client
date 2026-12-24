@@ -1021,6 +1021,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "networkServerError": m56,
     "networkSpeed": MessageLookupByLibrary.simpleMessage("네트워크 속도"),
     "networkTakeover": MessageLookupByLibrary.simpleMessage("트래픽 가로채기"),
+    "proxyMode": MessageLookupByLibrary.simpleMessage("프록시 모드"),
     "networkTimeoutError": MessageLookupByLibrary.simpleMessage(
       "요청 시간이 초과되었습니다. 네트워크나 프록시를 확인한 후 다시 시도하세요",
     ),

@@ -25,6 +25,7 @@ class AccountController extends ValueNotifier<AccountState> {
   bool _silentRetrying = false;
   bool _silentRetryExhausted = false;
   bool _onlineAttemptActive = false;
+  Future<List<OssConfig>?>? _refreshingOssFuture;
   List<GvboardSubscription> _subscriptions = const [];
   Future<GvboardUserStat>? _dashboardStatFuture;
   String? _dashboardStatEmail;
@@ -242,7 +243,9 @@ class AccountController extends ValueNotifier<AccountState> {
       final canStartOffline = _offlineAllowed(config, credentials.lastOnlineAt);
       _setState(
         AccountState(
-          status: canStartOffline ? AccountStatus.offline : AccountStatus.loading,
+          status: canStartOffline
+              ? AccountStatus.offline
+              : AccountStatus.loading,
           oss: config,
           user: cachedUser,
           error: canStartOffline ? '正在同步最新数据……' : null,
@@ -345,7 +348,25 @@ class AccountController extends ValueNotifier<AccountState> {
     });
   }
 
-  Future<List<OssConfig>?> _refreshOss() async {
+  /// Re-runs the OSS refresh round without overlapping one already in flight.
+  Future<void> refreshOss() async {
+    await _refreshOss();
+  }
+
+  Future<List<OssConfig>?> _refreshOss() {
+    final inFlight = _refreshingOssFuture;
+    if (inFlight != null) return inFlight;
+    late final Future<List<OssConfig>?> future;
+    future = _doRefreshOss().whenComplete(() {
+      if (identical(_refreshingOssFuture, future)) {
+        _refreshingOssFuture = null;
+      }
+    });
+    _refreshingOssFuture = future;
+    return future;
+  }
+
+  Future<List<OssConfig>?> _doRefreshOss() async {
     try {
       final configs = await _ossRepository.refreshBundled();
       _configs = configs;
@@ -623,8 +644,8 @@ class AccountController extends ValueNotifier<AccountState> {
     final result = await api.register(
       email: email.trim(),
       password: password,
-      inviteCode: inviteCode,
-      emailCode: emailCode,
+      inviteCode: inviteCode.trim(),
+      emailCode: emailCode.trim(),
     );
     if (result.token.isEmpty) throw const GvboardApiException('注册响应缺少 Token');
     api.token = result.token;
@@ -658,7 +679,7 @@ class AccountController extends ValueNotifier<AccountState> {
     if (config == null) return;
     await _createApi(
       config,
-    ).resetPassword(email: email.trim(), password: password, code: code);
+    ).resetPassword(email: email.trim(), password: password, code: code.trim());
   }
 
   Future<void> _finishRestore(
@@ -699,6 +720,16 @@ class AccountController extends ValueNotifier<AccountState> {
     await _credentials.clear();
     _api = null;
     _setState(AccountState(status: AccountStatus.unauthenticated, oss: oss));
+  }
+
+  void clearError() {
+    if (value.error == null) return;
+    value = AccountState(
+      status: value.status,
+      oss: value.oss,
+      user: value.user,
+      remainingSeconds: value.remainingSeconds,
+    );
   }
 
   void _setState(AccountState state) {

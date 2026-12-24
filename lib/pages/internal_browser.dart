@@ -41,12 +41,11 @@ class InternalBrowserPage extends StatefulWidget {
     final webview = await WebviewWindow.create(
       configuration: CreateConfiguration(
         title: title,
-        titleBarHeight: 44,
         windowWidth: 1100,
         windowHeight: 760,
       ),
     );
-    webview.launch(url);
+    await webview.launch(url);
   }
 
   @override

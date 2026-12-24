@@ -65,7 +65,7 @@ void main() {
   test('reads native registration flags and normalizes email suffixes', () async {
     final adapter = _SequenceAdapter([
       _json(
-        '{"data":{"register":{"email_code":true,"email_suffixes":["@qq.com","gmail.com"],"invite_required":true}}}',
+        '{"data":{"register":{"closed":true,"email_code":true,"email_suffixes":["@qq.com","gmail.com"],"invite_required":true,"captcha_key":" site-key "}}}',
       ),
     ]);
     final api = GvboardApi(_config(), dio: Dio()..httpClientAdapter = adapter);
@@ -73,6 +73,8 @@ void main() {
     expect(settings.suffixes, ['qq.com', 'gmail.com']);
     expect(settings.emailCode, isTrue);
     expect(settings.inviteRequired, isTrue);
+    expect(settings.closed, isTrue);
+    expect(settings.captchaKey, 'site-key');
     expect(adapter.requests.single.uri.path, '/site');
   });
 
@@ -88,6 +90,8 @@ void main() {
     final settings = await api.registrationOptions();
     expect(settings.suffixes, isEmpty);
     expect(settings.emailCode, isFalse);
+    expect(settings.closed, isFalse);
+    expect(settings.captchaKey, isEmpty);
     expect(adapter.requests.last.uri.origin, 'https://api0.test');
   });
 
@@ -148,5 +152,124 @@ void main() {
 
     await expectLater(api.userInfo(), throwsA(isA<GvboardApiException>()));
     expect(adapter.calls, 1);
+  });
+
+  test('surfaces native backend msg for login errors', () async {
+    final adapter = _SequenceAdapter([
+      _json('{"code":400,"msg":"邮箱或密码错误"}', 400),
+    ]);
+    final api = GvboardApi(_config(), dio: Dio()..httpClientAdapter = adapter);
+
+    await expectLater(
+      api.login('user@example.com', 'password123'),
+      throwsA(
+        isA<GvboardApiException>()
+            .having((error) => error.message, 'message', '邮箱或密码错误')
+            .having((error) => error.statusCode, 'statusCode', 400),
+      ),
+    );
+    expect(adapter.calls, 1);
+  });
+
+  test('preserves validation and rate limit messages from backend', () async {
+    final adapter = _SequenceAdapter([
+      _json('{"code":422,"msg":"密码必须大于 8 个字符"}', 422),
+    ]);
+    final api = GvboardApi(_config(), dio: Dio()..httpClientAdapter = adapter);
+
+    await expectLater(
+      api.login('user@example.com', '123'),
+      throwsA(
+        isA<GvboardApiException>()
+            .having((error) => error.message, 'message', '密码必须大于 8 个字符')
+            .having((error) => error.statusCode, 'statusCode', 422),
+      ),
+    );
+
+    final limitedAdapter = _SequenceAdapter([
+      _json('{"code":429,"msg":"请求过于频繁，请稍后再试"}', 429),
+    ]);
+    final limitedApi = GvboardApi(
+      _config(),
+      dio: Dio()..httpClientAdapter = limitedAdapter,
+    );
+    await expectLater(
+      limitedApi.sendEmailCode('user@example.com', 'reset'),
+      throwsA(
+        isA<GvboardApiException>()
+            .having((error) => error.message, 'message', '请求过于频繁，请稍后再试')
+            .having((error) => error.statusCode, 'statusCode', 429),
+      ),
+    );
+    expect(limitedAdapter.calls, 1);
+  });
+
+  test(
+    'compatibly reads legacy error fields and keeps status fallback',
+    () async {
+      final cases = <(String, int, String)>[
+        ('{"error":{"message":"旧错误信息"}}', 400, '旧错误信息'),
+        ('{"message":"旧消息字段"}', 401, '旧消息字段'),
+        ('{"error":"旧错误字符串"}', 403, '旧错误字符串'),
+        ('{"detail":"旧详情字段"}', 422, '旧详情字段'),
+        ('{"code":400}', 400, 'GVBoard 请求失败（HTTP 400）'),
+      ];
+      for (final (body, status, expected) in cases) {
+        final adapter = _SequenceAdapter([_json(body, status)]);
+        final api = GvboardApi(
+          _config(),
+          dio: Dio()..httpClientAdapter = adapter,
+        );
+        await expectLater(
+          api.login('user@example.com', 'password123'),
+          throwsA(
+            isA<GvboardApiException>()
+                .having((error) => error.message, 'message', expected)
+                .having((error) => error.statusCode, 'statusCode', status),
+          ),
+        );
+      }
+    },
+  );
+
+  test(
+    'accepts non-zero envelope codes on an HTTP 200 error response',
+    () async {
+      final adapter = _SequenceAdapter([
+        _json('{"code":422,"msg":"邮箱格式不正确"}', 200),
+      ]);
+      final api = GvboardApi(
+        _config(),
+        dio: Dio()..httpClientAdapter = adapter,
+      );
+
+      await expectLater(
+        api.login('bad', 'password123'),
+        throwsA(
+          isA<GvboardApiException>()
+              .having((error) => error.message, 'message', '邮箱格式不正确')
+              .having((error) => error.statusCode, 'statusCode', 422),
+        ),
+      );
+    },
+  );
+
+  test('sends email_code when resetting a password', () async {
+    final adapter = _SequenceAdapter([_json('{"data":true}')]);
+    final api = GvboardApi(_config(), dio: Dio()..httpClientAdapter = adapter);
+
+    await api.resetPassword(
+      email: 'user@example.com',
+      password: 'password123',
+      code: '123456',
+    );
+
+    final request = adapter.requests.single;
+    expect(request.uri.path, '/auth/reset-password');
+    final data = request.data as Map<String, dynamic>;
+    expect(data['email_code'], '123456');
+    expect(data['email'], 'user@example.com');
+    expect(data['password'], 'password123');
+    expect(data.containsKey('code'), isFalse);
   });
 }

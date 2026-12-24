@@ -41,6 +41,9 @@ void main() {
   testWidgets('auth toolbar and recovery form fit the reference phone width', (
     tester,
   ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await _pump(
       tester,
       _Account(_Api()),
@@ -50,10 +53,9 @@ void main() {
     );
     expect(find.byTooltip('Language'), findsOneWidget);
     expect(find.text('Website'), findsOneWidget);
-    await tester.ensureVisible(find.text('Forgot password?'));
-    await tester.tap(find.text('Forgot password?'));
+    await tester.tap(find.byKey(const ValueKey('auth-mode-reset')));
     await tester.pumpAndSettle();
-    expect(find.text('Recover password'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Reset password'), findsOneWidget);
     expect(find.text('Email code'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

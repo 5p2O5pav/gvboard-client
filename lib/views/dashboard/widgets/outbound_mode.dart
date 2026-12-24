@@ -26,10 +26,14 @@ Future<void> _showModeInfo(BuildContext context, bool global) async {
     context: context,
     builder: (context) => AlertDialog(
       title: Text(global ? '全局模式' : '规则模式'),
-      content: Text(
-        global
-            ? '所有对外访问全部使用vpn节点，确保国外网站和app一定会使用vpn节点进行访问。缺点是大概率导致 国内网站和app 网络异常或无网络。'
-            : '使用客户端默认分流规则，访问国内网站和app时，自动使用国内网络；访问国外网站和app时，自动使用vpn节点。注意，默认分流规则不保证绝对准确。',
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: Text(
+          global
+              ? '所有对外访问全部使用vpn节点，确保国外网站和app一定会使用vpn节点进行访问。\n缺点是大概率导致国内网站和app网络异常或无网络。'
+              : '使用客户端默认分流规则\n访问国内网站和app时，自动使用国内网络\n访问国外网站和app时，自动使用国外网络\n注意，默认分流规则不保证绝对准确',
+          softWrap: true,
+        ),
       ),
       actions: [
         TextButton(
@@ -47,25 +51,10 @@ class _OutboundModeInfoButton extends StatelessWidget {
   final bool global;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    constraints: const BoxConstraints.tightFor(width: 24, height: 24),
-    padding: EdgeInsets.zero,
-    visualDensity: VisualDensity.standard,
+  Widget build(BuildContext context) => DashboardIconButton(
+    glyph: AppGlyphs.info,
     tooltip: global ? '全局模式说明' : '规则模式说明',
     onPressed: () => _showModeInfo(context, global),
-    icon: Text(
-      'ⓘ',
-      style: AppTextStyle.custom(
-        context,
-        size: 19,
-        leading: 19,
-        weight: FontWeight.w700,
-      ).copyWith(
-        color: context.colorScheme.brightness == Brightness.dark
-            ? const Color(0xFFFBBF24)
-            : const Color(0xFFD97706),
-      ),
-    ),
   );
 }
 
