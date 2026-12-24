@@ -22,12 +22,17 @@ void _changeMode(WidgetRef ref, Mode mode) {
 }
 
 Future<void> _showModeInfo(BuildContext context, bool global) async {
-  await showDialog<void>(
+  await dialogs.showCommonDialog(
     context: context,
-    builder: (context) => AlertDialog(
-      title: Text(global ? '全局模式' : '规则模式'),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
+    child: Builder(
+      builder: (context) => CommonDialog(
+        title: global ? '全局模式' : '规则模式',
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('我知道了'),
+          ),
+        ],
         child: Text(
           global
               ? '所有对外访问全部使用vpn节点，确保国外网站和app一定会使用vpn节点进行访问。\n缺点是大概率导致国内网站和app网络异常或无网络。'
@@ -35,12 +40,6 @@ Future<void> _showModeInfo(BuildContext context, bool global) async {
           softWrap: true,
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('我知道了'),
-        ),
-      ],
     ),
   );
 }

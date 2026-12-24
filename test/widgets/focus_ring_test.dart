@@ -71,6 +71,20 @@ Matcher _ring({required bool standsOff}) => isA<BorderSide>()
       standsOff ? greaterThan(1) : BorderSide.strokeAlignInside,
     );
 
+/// A row at rest keeps its hairline edge in light mode and none in dark; the
+/// point here is only that no focus ring rides it.
+Matcher _ringlessRowSide(WidgetTester tester, Key key) {
+  final hairline = cardHairlineSide(
+    Theme.of(tester.element(find.byKey(key))).colorScheme,
+  );
+  return anyOf(
+    isA<BorderSide>().having((side) => side.style, 'style', BorderStyle.none),
+    isA<BorderSide>()
+        .having((side) => side.color, 'color', hairline.color)
+        .having((side) => side.width, 'width', hairline.width),
+  );
+}
+
 void main() {
   testWidgets('themed buttons ring their edge, a filled one stands off', (
     tester,
@@ -257,10 +271,10 @@ void main() {
 
     await tester.tap(find.byKey(const Key('field')));
     await tester.pumpAndSettle();
-    expect(_buttonSide(tester, row).style, BorderStyle.none);
+    expect(_buttonSide(tester, row), _ringlessRowSide(tester, row));
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
-    expect(_buttonSide(tester, row).style, BorderStyle.none);
+    expect(_buttonSide(tester, row), _ringlessRowSide(tester, row));
 
     await tester.tap(find.byKey(const Key('before')));
     await tester.pumpAndSettle();
@@ -270,7 +284,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('field')));
     await tester.pumpAndSettle();
-    expect(_buttonSide(tester, row).style, BorderStyle.none);
+    expect(_buttonSide(tester, row), _ringlessRowSide(tester, row));
   });
 
   testWidgets('a row rings any focus while a remote drives it', (tester) async {

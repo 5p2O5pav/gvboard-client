@@ -199,6 +199,15 @@ extension AppSurfaceThemeExt on ThemeData {
 const _focusRingWidth = 2.0;
 const _focusRingGap = 1.0;
 
+/// A hairline edge for light-mode cards. Their fill sits only a tone above
+/// the page, so without it a card on the page reads as one gray blur; dark
+/// mode steps levels up enough that an edge would double-strike. Fainter
+/// than a separator, which draws the same hue at full strength.
+BorderSide cardHairlineSide(ColorScheme colorScheme) =>
+    colorScheme.brightness == Brightness.dark
+        ? BorderSide.none
+        : BorderSide(color: colorScheme.outlineVariant.opacity60, width: 0.67);
+
 /// The focus ring of `.agents/surfaces.md`; one that [standsOff] clears the
 /// edge, which a primary fill or a button's own glass would hide it on.
 BorderSide focusRingSide(ColorScheme colorScheme, {bool standsOff = false}) =>

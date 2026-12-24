@@ -197,7 +197,7 @@ Config _resetThemeColors(Config config) => config.copyWith(
   themeProps: config.themeProps.copyWith(
     primaryColor: defaultPrimaryColor,
     primaryColors: defaultPrimaryColors,
-    colorStyle: ColorStyle.vivid,
+    colorStyle: ColorStyle.soft,
   ),
 );
 

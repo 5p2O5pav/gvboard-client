@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../common/dialog.dart';
 import '../gvboard/gvboard.dart';
 import '../ui/icons/icons.dart';
 import '../ui/ui.dart';
@@ -155,21 +156,23 @@ class _StoreOrderDetailState extends State<StoreOrderDetail> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final confirmed = await showDialog<bool>(
+      final confirmed = await dialogs.showCommonDialog<bool>(
         context: context,
-        useRootNavigator: false,
-        builder: (context) => AlertDialog(
-          title: const Text('取消未支付订单？'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('保留订单'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('确认取消'),
-            ),
-          ],
+        child: Builder(
+          builder: (context) => CommonDialog(
+            title: '取消未支付订单？',
+            destructive: true,
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('保留订单'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('确认取消'),
+              ),
+            ],
+          ),
         ),
       );
       if (!mounted || confirmed != true) return;

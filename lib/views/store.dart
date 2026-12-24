@@ -6,6 +6,7 @@ import 'package:html/parser.dart' as html;
 import 'package:material_ui/material_ui.dart';
 
 import '../account/account.dart';
+import '../common/dialog.dart';
 import '../gvboard/gvboard.dart';
 import '../pages/internal_browser.dart';
 import '../providers/providers.dart';
@@ -223,15 +224,17 @@ class _PlanCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: accent,
-                    foregroundColor: foreground,
+                ElasticButton(
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: accent,
+                      foregroundColor: foreground,
+                    ),
+                    onPressed: _periods.keys.any((key) => plan[key] is num)
+                        ? onBuy
+                        : null,
+                    child: const Text('购买'),
                   ),
-                  onPressed: _periods.keys.any((key) => plan[key] is num)
-                      ? onBuy
-                      : null,
-                  child: const Text('购买'),
                 ),
               ],
             ),
@@ -400,21 +403,23 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
   bool get _singleSubscription => widget.subscriptionLimit == 1;
 
   Future<void> _showRenewModeInfo(bool immediate) async {
-    await showDialog<void>(
+    await dialogs.showCommonDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(immediate ? '立刻生效' : '提前续费'),
-        content: Text(
-          immediate
-              ? '新套餐会立即替换当前套餐，已使用流量会清零，新周期从现在开始计算，并按规则扣除当前周期剩余时间。'
-              : '新周期会接在当前套餐到期时间之后，不会清零当前已使用流量，适合提前续费。',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('我知道了'),
+      child: Builder(
+        builder: (context) => CommonDialog(
+          title: immediate ? '立刻生效' : '提前续费',
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('我知道了'),
+            ),
+          ],
+          child: Text(
+            immediate
+                ? '新套餐会立即替换当前套餐，已使用流量会清零，新周期从现在开始计算，并按规则扣除当前周期剩余时间。'
+                : '新周期会接在当前套餐到期时间之后，不会清零当前已使用流量，适合提前续费。',
           ),
-        ],
+        ),
       ),
     );
   }
@@ -458,49 +463,50 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
     if (!mounted) return;
     if (quote['total'] != 0 && methods.isEmpty)
       throw const GvboardApiException('当前没有可用支付方式');
-    final method = await showDialog<int>(
+    final method = await dialogs.showCommonDialog<int>(
       context: context,
-      useRootNavigator: false,
-      builder: (context) => AlertDialog(
-        title: Text('确认订单 · ${widget.plan['name'] ?? '套餐'}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final (key, label) in const [
-              ('price', '原价'),
-              ('coupon', '优惠券'),
-              ('user_discount', '会员折扣'),
-              ('surplus', '订阅折抵'),
-              ('balance', '余额抵扣'),
-            ])
-              if (quote[key] case final num amount when amount != 0)
-                Text('$label：¥${storeMoney(amount)}'),
-            Text(
-              '应付：¥${storeMoney(quote['total'] as num? ?? 0)}',
-              style: AppTextStyle.headline.of(context, emphasized: true),
+      child: Builder(
+        builder: (context) => CommonDialog(
+          title: '确认订单 · ${widget.plan['name'] ?? '套餐'}',
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('取消'),
             ),
-            if ((quote['type'] as num?)?.toInt() == 3)
-              const Text('请注意，变更订阅会导致当前订阅被新订阅覆盖。'),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-          if (methods.isEmpty)
-            FilledButton(
-              onPressed: () => Navigator.pop(context, 0),
-              child: const Text('确认创建订单'),
-            ),
-          for (final method in methods)
-            if (method['id'] case final num id)
-              FilledButton.tonal(
-                onPressed: () => Navigator.pop(context, id.toInt()),
-                child: Text('${method['name'] ?? '继续支付'}'),
+            if (methods.isEmpty)
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(0),
+                child: const Text('确认创建订单'),
               ),
-        ],
+            for (final method in methods)
+              if (method['id'] case final num id)
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(id.toInt()),
+                  child: Text('${method['name'] ?? '继续支付'}'),
+                ),
+          ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (key, label) in const [
+                ('price', '原价'),
+                ('coupon', '优惠券'),
+                ('user_discount', '会员折扣'),
+                ('surplus', '订阅折抵'),
+                ('balance', '余额抵扣'),
+              ])
+                if (quote[key] case final num amount when amount != 0)
+                  Text('$label：¥${storeMoney(amount)}'),
+              Text(
+                '应付：¥${storeMoney(quote['total'] as num? ?? 0)}',
+                style: AppTextStyle.headline.of(context, emphasized: true),
+              ),
+              if ((quote['type'] as num?)?.toInt() == 3)
+                const Text('请注意，变更订阅会导致当前订阅被新订阅覆盖。'),
+            ],
+          ),
+        ),
       ),
     );
     if (method == null || !mounted) return;
@@ -512,18 +518,19 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
     final link = result['data'];
     final uri = link is String ? Uri.tryParse(link) : null;
     if (result['type'] == 0 && link is String && link.isNotEmpty) {
-      await showDialog<void>(
+      await dialogs.showCommonDialog(
         context: context,
-        useRootNavigator: false,
-        builder: (context) => AlertDialog(
-          title: const Text('扫码支付'),
-          content: QrCodeView(data: link, size: 200),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('关闭'),
-            ),
-          ],
+        child: Builder(
+          builder: (context) => CommonDialog(
+            title: '扫码支付',
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('关闭'),
+              ),
+            ],
+            child: QrCodeView(data: link, size: 200),
+          ),
         ),
       );
     } else if (result['type'] == 1 &&
@@ -812,25 +819,29 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
                     ),
                   ),
                 ),
-                FilledButton(
-                  onPressed: _busy || _period == null || !snapshot.hasData
-                      ? null
-                      : _buy,
-                  child: Text(_busy ? '处理中…' : '创建订单'),
+                ElasticButton(
+                  child: FilledButton(
+                    onPressed: _busy || _period == null || !snapshot.hasData
+                        ? null
+                        : _buy,
+                    child: Text(_busy ? '处理中…' : '创建订单'),
+                  ),
                 ),
               ] else
-                FilledButton(
-                  onPressed: _busy
-                      ? null
-                      : () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => StoreOrderDetail(
-                              api: widget.api,
-                              tradeNo: _tradeNo!,
+                ElasticButton(
+                  child: FilledButton(
+                    onPressed: _busy
+                        ? null
+                        : () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => StoreOrderDetail(
+                                api: widget.api,
+                                tradeNo: _tradeNo!,
+                              ),
                             ),
                           ),
-                        ),
-                  child: const Text('查看订单'),
+                    child: const Text('查看订单'),
+                  ),
                 ),
               if (_message != null)
                 Text(_message!, style: context.listSubtitleStyle),

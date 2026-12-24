@@ -712,18 +712,20 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                 color: context.colorScheme.primary,
               ),
             ),
-          FilledButton(
-            onPressed: canSubmit ? _submit : null,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                _busy
-                    ? _t('处理中…', 'Working…')
-                    : login
-                    ? title
-                    : register
-                    ? _t('注册', 'Register')
-                    : _t('重置密码', 'Reset password'),
+          ElasticButton(
+            child: FilledButton(
+              onPressed: canSubmit ? _submit : null,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  _busy
+                      ? _t('处理中…', 'Working…')
+                      : login
+                      ? title
+                      : register
+                      ? _t('注册', 'Register')
+                      : _t('重置密码', 'Reset password'),
+                ),
               ),
             ),
           ),

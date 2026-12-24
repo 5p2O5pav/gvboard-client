@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../common/constant.dart';
+import '../common/dialog.dart';
 import '../gvboard/gvboard.dart';
 import '../account/account.dart';
 import '../features/form/form_row.dart';
@@ -627,37 +628,42 @@ class _SubscriptionsSectionState extends State<_SubscriptionsSection> {
       return;
     }
     if (!mounted) return;
-    await showDialog<void>(
+    await dialogs.showCommonDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(detail.name),
-        content: Text(_summary(detail)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('关闭'),
-          ),
-        ],
+      child: Builder(
+        builder: (context) => CommonDialog(
+          title: detail.name,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('关闭'),
+            ),
+          ],
+          child: Text(_summary(detail)),
+        ),
       ),
     );
   }
 
   Future<void> _reset(GvboardSubscription subscription) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await dialogs.showCommonDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('重置订阅链接？'),
-        content: const Text('旧链接将失效，需要重新同步订阅。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('重置'),
-          ),
-        ],
+      child: Builder(
+        builder: (context) => CommonDialog(
+          title: '重置订阅链接？',
+          destructive: true,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('重置'),
+            ),
+          ],
+          child: const Text('旧链接将失效，需要重新同步订阅。'),
+        ),
       ),
     );
     if (confirmed != true) return;

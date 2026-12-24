@@ -271,7 +271,7 @@ class ApplicationState extends ConsumerState<Application> {
           navigatorKey: globalState.navigatorKey,
           onNavigationNotification: (_) => true,
           localizationsDelegates: const [
-            AppLocalizations.delegate,
+            ZhAppLocalizationDelegate(),
             AppUiLocalizations.delegate,
             ...GlobalMaterialLocalizations.delegates,
           ],

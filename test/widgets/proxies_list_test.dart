@@ -47,7 +47,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    groups ??= [_group('G0', 40), _group('G1', 30), _group('G2', 60)];
+    groups ??= [_group('G0', 36), _group('G1', 30), _group('G2', 60)];
     final profile = Profile.normal().copyWith(
       selectedMap: selectedMap,
       unfoldSet: unfoldSet,
@@ -262,7 +262,7 @@ void main() {
       'from its sides', (tester) async {
     await pumpList(tester);
     final lastCard = find.byWidgetPredicate(
-      (widget) => widget is ProxyCard && widget.proxy.name == 'G0-39',
+      (widget) => widget is ProxyCard && widget.proxy.name == 'G0-35',
     );
     await tester.scrollUntilVisible(lastCard, 200, scrollable: scrollable());
     await tester.pumpAndSettle();

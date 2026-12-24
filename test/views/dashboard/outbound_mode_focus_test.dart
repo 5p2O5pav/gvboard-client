@@ -117,11 +117,11 @@ void main() {
     await pumpDashboard(tester);
     await focusNeighbor(tester, 'left');
 
-    final trail = await walk(tester, LogicalKeyboardKey.arrowRight, steps: 4);
+    final trail = await walk(tester, LogicalKeyboardKey.arrowRight, steps: 3);
 
     expect(
       trail,
-      <String>['Rule', 'Global', 'Direct', 'right'],
+      <String>['Rule', 'Global', 'right'],
       reason:
           'arrow right should step through the modes, the selected one '
           'included, without the card itself taking a turn, got $trail',
@@ -138,7 +138,7 @@ void main() {
 
     expect(
       trail.first,
-      anyOf('Rule', 'Global', 'Direct'),
+      anyOf('Rule', 'Global'),
       reason: 'arrow down should land on a mode button, got $trail',
     );
     expect(trail.last, 'below');

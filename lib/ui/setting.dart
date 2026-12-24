@@ -1,4 +1,5 @@
 import 'package:fl_clash/ui/context.dart';
+import 'package:fl_clash/ui/button.dart';
 import 'package:fl_clash/ui/typography.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -22,16 +23,21 @@ class SettingTextCard extends StatelessWidget {
       onPressed: onPressed,
       isSelected: isSelected,
       fillsSelection: true,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
+      child: Container(
+        // On the chip scale, as a member of the chip family a filter joins.
+        height: TonalButtonSize.section.button,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        alignment: Alignment.center,
         child: Text(
           text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: AppTextStyle.subheadline
-              .of(context)
+              .of(context, emphasized: true)
               .copyWith(
                 color: isSelected == true
                     ? context.colorScheme.onPrimary
-                    : null,
+                    : context.colorScheme.onSurface,
               ),
         ),
       ),

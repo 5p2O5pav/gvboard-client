@@ -6,8 +6,17 @@ enum _HanVariant { simplified, traditional, japanese, korean }
 // Chinese proxy names with Japanese forms under an English UI on Windows.
 const _hanFamilies = <TargetPlatform, Map<_HanVariant, List<String>>>{
   TargetPlatform.windows: {
-    _HanVariant.simplified: ['Microsoft YaHei UI'],
-    _HanVariant.traditional: ['Microsoft JhengHei UI'],
+    // The modern sans first: only a family the system has is picked, so
+    // YaHei stays the fallback.
+    _HanVariant.simplified: [
+      'HarmonyOS Sans SC',
+      'MiSans',
+      'Microsoft YaHei UI',
+    ],
+    _HanVariant.traditional: [
+      'HarmonyOS Sans TC',
+      'Microsoft JhengHei UI',
+    ],
     _HanVariant.japanese: ['Yu Gothic UI', 'Meiryo UI'],
     _HanVariant.korean: ['Malgun Gothic'],
   },
@@ -19,6 +28,8 @@ const _hanFamilies = <TargetPlatform, Map<_HanVariant, List<String>>>{
   },
   TargetPlatform.linux: {
     _HanVariant.simplified: [
+      'HarmonyOS Sans SC',
+      'MiSans',
       'Noto Sans CJK SC',
       'Noto Sans SC',
       'Source Han Sans SC',

@@ -89,12 +89,17 @@ void _changeProxyMode(WidgetRef ref, ProxyMode mode) {
 }
 
 Future<void> _showProxyModeInfo(BuildContext context) async {
-  await showDialog<void>(
+  await dialogs.showCommonDialog(
     context: context,
-    builder: (context) => AlertDialog(
-      title: Text(context.appLocalizations.proxyMode),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
+    child: Builder(
+      builder: (context) => CommonDialog(
+        title: context.appLocalizations.proxyMode,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('我知道了'),
+          ),
+        ],
         child: const Text(
           '系统代理\n'
           '让支持代理的软件自动使用代理\n'
@@ -106,12 +111,6 @@ Future<void> _showProxyModeInfo(BuildContext context) async {
           softWrap: true,
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('我知道了'),
-        ),
-      ],
     ),
   );
 }

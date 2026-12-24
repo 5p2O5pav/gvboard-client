@@ -443,15 +443,18 @@ abstract class TextScale with _$TextScale {
       _$TextScaleFromJson(json);
 }
 
-// Older configs name one of Material's nine scheme variants instead.
+// Older configs name one of Material's nine scheme variants instead. The
+// vivid family has no nearer style, so it maps explicitly: the default only
+// covers configs that name no variant at all.
 Object? _readColorStyle(Map<dynamic, dynamic> json, String key) {
   if (json.containsKey(key)) {
     return json[key];
   }
   return switch (json['schemeVariant']) {
+    null => null,
     'monochrome' => ColorStyle.monochrome.name,
     'tonalSpot' || 'neutral' => ColorStyle.soft.name,
-    _ => null,
+    _ => ColorStyle.vivid.name,
   };
 }
 
@@ -470,7 +473,7 @@ abstract class ThemeProps with _$ThemeProps {
     int? primaryColor,
     @Default(defaultPrimaryColors) List<int> primaryColors,
     @Default(ThemeMode.system) ThemeMode themeMode,
-    @Default(ColorStyle.vivid)
+    @Default(ColorStyle.soft)
     @JsonKey(readValue: _readColorStyle)
     ColorStyle colorStyle,
     @Default(false) bool pureBlack,

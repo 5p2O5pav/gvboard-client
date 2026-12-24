@@ -137,12 +137,15 @@ class CommonCard extends StatelessWidget {
     Set<WidgetState> states, {
     required bool ringed,
   }) {
-    if (!ringed || !states.contains(WidgetState.focused)) {
+    if (ringed && states.contains(WidgetState.focused)) {
+      final colorScheme = context.colorScheme;
+      final side = focusRingSide(colorScheme);
+      return isError ? side.copyWith(color: colorScheme.error) : side;
+    }
+    if (isError || _filled) {
       return BorderSide.none;
     }
-    final colorScheme = context.colorScheme;
-    final side = focusRingSide(colorScheme);
-    return isError ? side.copyWith(color: colorScheme.error) : side;
+    return cardHairlineSide(context.colorScheme);
   }
 
   bool get _filled => isSelected && fillsSelection;

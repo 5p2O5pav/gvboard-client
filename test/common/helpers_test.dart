@@ -202,7 +202,14 @@ void main() {
 
     test('scales with width', () {
       expect(getProxiesColumns(500, ProxiesLayout.standard), 2);
-      expect(getProxiesColumns(800, ProxiesLayout.standard), 4);
+      expect(getProxiesColumns(800, ProxiesLayout.standard), 3);
+    });
+
+    test('a width in the middle of a step keeps the narrower count', () {
+      // 600 fits two 300-wide cards; rounding up would squeeze three to 200.
+      expect(getProxiesColumns(600, ProxiesLayout.standard), 2);
+      expect(getProxiesColumns(700, ProxiesLayout.standard), 2);
+      expect(getProxiesColumns(760, ProxiesLayout.standard), 3);
     });
 
     test('tight layout adds column', () {

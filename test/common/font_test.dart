@@ -16,6 +16,8 @@ void main() {
   group('Han variant', () {
     test('follows a Chinese, Japanese or Korean UI language', () {
       expect(fallback(TargetPlatform.windows, const [Locale('zh', 'CN')]), [
+        'HarmonyOS Sans SC',
+        'MiSans',
         'Microsoft YaHei UI',
       ]);
       expect(fallback(TargetPlatform.windows, const [Locale('ja')]), [
@@ -43,7 +45,7 @@ void main() {
         fallback(TargetPlatform.windows, const [
           Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
         ]),
-        ['Microsoft JhengHei UI'],
+        ['HarmonyOS Sans TC', 'Microsoft JhengHei UI'],
       );
       expect(fallback(TargetPlatform.macOS, const [Locale('zh', 'HK')]), [
         'PingFang TC',
@@ -65,7 +67,9 @@ void main() {
     final families = fallback(TargetPlatform.linux, const [Locale('zh')]);
 
     expect(families.first, 'Ubuntu');
-    expect(families.sublist(families.indexOf('Noto Sans CJK SC')), [
+    expect(families.sublist(families.indexOf('HarmonyOS Sans SC')), [
+      'HarmonyOS Sans SC',
+      'MiSans',
       'Noto Sans CJK SC',
       'Noto Sans SC',
       'Source Han Sans SC',
@@ -78,7 +82,7 @@ void main() {
       fallback(TargetPlatform.windows, const [
         Locale('zh'),
       ], fontFamily: 'LXGW WenKai'),
-      ['Segoe UI', 'Microsoft YaHei UI'],
+      ['Segoe UI', 'HarmonyOS Sans SC', 'MiSans', 'Microsoft YaHei UI'],
     );
     expect(
       fallback(TargetPlatform.macOS, const [Locale('en')], fontFamily: 'Menlo'),

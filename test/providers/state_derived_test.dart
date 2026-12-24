@@ -61,7 +61,8 @@ void main() {
     container
         .read(patchClashConfigProvider.notifier)
         .update((state) => state.copyWith(mode: Mode.global));
-    expect(container.read(currentGroupsStateProvider).value, hasLength(3));
+    final globalGroups = container.read(currentGroupsStateProvider).value;
+    expect(globalGroups.map((group) => group.name), [GroupName.GLOBAL.name]);
 
     container
         .read(patchClashConfigProvider.notifier)
@@ -69,7 +70,7 @@ void main() {
     expect(container.read(currentGroupsStateProvider).value, isEmpty);
   });
 
-  test('a GLOBAL group of the profile\'s own shows in rule mode', () {
+  test('GLOBAL stays out of rule mode, whatever the core reports', () {
     container
         .read(groupsProvider.notifier)
         .update(
@@ -90,7 +91,9 @@ void main() {
           .read(currentGroupsStateProvider)
           .value
           .map((group) => group.name),
-      [GroupName.GLOBAL.name],
+      isEmpty,
+      reason: 'rule mode routes through the profile groups; the built-in '
+          'GLOBAL group belongs to global mode alone',
     );
   });
 
@@ -762,7 +765,7 @@ void main() {
 
     container
         .read(themeSettingProvider.notifier)
-        .update((state) => state.copyWith(colorStyle: ColorStyle.soft));
+        .update((state) => state.copyWith(colorStyle: ColorStyle.vivid));
     expect(container.read(provider), isNot(same(first)));
   });
 

@@ -115,11 +115,13 @@ class _ExtendViewState extends ConsumerState<ExtendView> {
         isLoading: _applying,
         actions: [
           if (hasChanges || _applying)
-            FilledButton(
-              onPressed: _applying || inputs == null
-                  ? null
-                  : () => _handleApplyNow(inputs),
-              child: Text(appLocalizations.applyNow),
+            TonalButton(
+              size: TonalButtonSize.bar,
+              label: appLocalizations.applyNow,
+              onPressed:
+                  _applying || inputs == null
+                      ? null
+                      : () => _handleApplyNow(inputs),
             ),
         ],
         body: ScrollConfiguration(

@@ -294,10 +294,13 @@ class _CustomProfileViewState extends ConsumerState<CustomProfileView> {
           isLoading: _importing,
           actions: [
             CommonPopupBox(
-              targetBuilder: (open) => FilledButton(
-                onPressed: _loaded && !_importing ? open : null,
-                child: Text(appLocalizations.import),
-              ),
+              targetBuilder:
+                  (open) => TonalButton(
+                    size: TonalButtonSize.bar,
+                    glyph: AppGlyphs.importFile,
+                    label: appLocalizations.import,
+                    onPressed: _loaded && !_importing ? open : null,
+                  ),
               popupBuilder: (_) => CommonPopupMenu(
                 items: [
                   CommonPopupMenuItem(

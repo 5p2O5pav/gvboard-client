@@ -117,9 +117,6 @@ Locale? getLocaleForString(String? localString) {
   if (localString == null) return null;
   final normalized = localString.replaceAll('-', '_');
   final localSplit = normalized.split('_');
-  if (localSplit.first == 'zh') {
-    return Locale.fromSubtags(languageCode: 'zh', countryCode: 'CN');
-  }
   if (localSplit.length == 1) {
     return Locale(localSplit[0]);
   }
@@ -134,4 +131,26 @@ Locale? getLocaleForString(String? localString) {
     );
   }
   return null;
+}
+
+/// The Chinese table is the only one generated, so every form a Chinese
+/// locale reaches the loader in (zh, zh-CN, zh_TW, zh_Hans, ...) loads it.
+/// The generated [AppLocalizationDelegate] is overridden here rather than in
+/// its own file, which regeneration rewrites.
+class ZhAppLocalizationDelegate extends AppLocalizationDelegate {
+  const ZhAppLocalizationDelegate();
+
+  static const _tableLocale = Locale('zh', 'CN');
+
+  Locale _tableLocaleOf(Locale locale) =>
+      locale.languageCode == 'zh' ? _tableLocale : locale;
+
+  @override
+  bool isSupported(Locale locale) =>
+      super.isSupported(_tableLocaleOf(locale)) ||
+      locale.languageCode == 'zh';
+
+  @override
+  Future<AppLocalizations> load(Locale locale) =>
+      super.load(_tableLocaleOf(locale));
 }

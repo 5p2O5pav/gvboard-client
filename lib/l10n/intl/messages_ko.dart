@@ -1165,6 +1165,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "코어가 시작되면 그룹이 여기에 표시됩니다",
     ),
     "proxyGroupsCount": m71,
+    "proxyMode": MessageLookupByLibrary.simpleMessage("프록시 모드"),
     "proxyProviders": MessageLookupByLibrary.simpleMessage("프록시 공급자"),
     "proxyType": MessageLookupByLibrary.simpleMessage("프록시 유형"),
     "pruneCache": MessageLookupByLibrary.simpleMessage("캐시 정리"),

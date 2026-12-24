@@ -61,8 +61,11 @@ Size windowControlsOverPage({
   return windowControlsOverSidebar(isMacOS: isMacOS, version: version);
 }
 
+/// Floors the column count so a card is at least 250 wide: [viewWidth] in the
+/// middle of a column step stays at the narrower count instead of squeezing
+/// every card below the minimum.
 int getProxiesColumns(double viewWidth, ProxiesLayout proxiesLayout) {
-  final columns = max((viewWidth / 250).ceil(), 2);
+  final columns = max((viewWidth / 250).floor(), 2);
   return switch (proxiesLayout) {
     ProxiesLayout.tight => columns + 1,
     ProxiesLayout.standard => columns,

@@ -212,7 +212,7 @@ void main() {
         final theme = config.themeProps;
         expect(theme.primaryColor, defaultPrimaryColor);
         expect(theme.primaryColors, defaultPrimaryColors);
-        expect(theme.colorStyle, ColorStyle.vivid);
+        expect(theme.colorStyle, ColorStyle.soft);
         expect(theme.themeMode, ThemeMode.dark);
         expect(theme.pureBlack, isTrue);
         expect(theme.liquidGlass, LiquidGlassMode.ultra);
