@@ -2,5 +2,6 @@
 
 #define CLIENT_DISPLAY_NAME_RC "@CLIENT_DISPLAY_NAME@"
 #define CLIENT_BINARY_NAME "@BINARY_NAME@"
+#define CLIENT_ICON_PATH "@CLIENT_ICON_PATH@"
 
 static constexpr wchar_t kClientDisplayName[] = L"@CLIENT_DISPLAY_NAME@";

@@ -9,6 +9,13 @@ set(BINARY_NAME "GVBoard")
 # https://wiki.gnome.org/HowDoI/ChooseApplicationID
 set(APPLICATION_ID "com.follow.gvboard")
 
+set(BRANDING_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/../build/branding/branding.cmake")
+if(EXISTS "${BRANDING_CONFIG}")
+  include("${BRANDING_CONFIG}")
+  set(BINARY_NAME "${BRANDING_BINARY_NAME}")
+  set(APPLICATION_ID "${BRANDING_APPLICATION_ID}")
+endif()
+
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
 cmake_policy(SET CMP0063 NEW)

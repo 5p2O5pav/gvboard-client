@@ -1,8 +1,15 @@
-# Values used by the manual GitHub package workflow.
+# Single source of truth for client branding and package metadata.
+# Run `dart run tool/build.dart <android|windows|linux>` or the packaging
+# workflow to apply these values before building.
 name: GVBoard
+short_name: GVBoard
 binary_name: GVBoard
 application_id: com.follow.gvboard
 version: 0.0.1
 build_number: 2026102401
-android_icon: assets/images/icon.png
-windows_icon: windows/runner/resources/app_icon.ico
+
+website_url: https://gvboard.161486.xyz
+customer_service_url: https://sever.326292.xyz/chat.html
+oss_url: https://oss.161486.xyz/demo.json
+fallback_api_urls:
+  - https://gvboard.161486.xyz/api/ehldtufcvf

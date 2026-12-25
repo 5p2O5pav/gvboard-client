@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../common/branding.dart';
+
 class OssApiEndpoint {
   const OssApiEndpoint({
     required this.id,
@@ -30,7 +32,7 @@ class OssBrand {
 
   factory OssBrand.fromJson(Map<String, dynamic> json) {
     return OssBrand(
-      name: json['name'] as String? ?? 'GVBoard',
+      name: json['name'] as String? ?? appName,
       shortName: json['short_name'] as String?,
       logoUrl: json['logo_url'] as String?,
     );
@@ -135,6 +137,13 @@ class OssConfig {
     final uri = Uri.tryParse(websiteUrl);
     if (uri?.scheme == 'https' && uri!.host.isNotEmpty) return websiteUrl;
     return apis.isEmpty ? '' : Uri.parse(apis.first.baseUrl).origin;
+  }
+
+  /// Website shown to users: remote OSS wins, branding.yaml is the fallback.
+  String get siteUrl {
+    final uri = Uri.tryParse(websiteUrl);
+    if (uri?.scheme == 'https' && uri!.host.isNotEmpty) return websiteUrl;
+    return defaultWebsiteUrl;
   }
 
   void validate({bool requireApi = false}) {

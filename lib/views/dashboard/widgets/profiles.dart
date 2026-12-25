@@ -223,19 +223,19 @@ class GvboardSubscriptionCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final account = ref.watch(accountProvider);
     final state = account.state;
-    final email = state.user?.email ?? 'GVBoard';
+    final email = state.user?.email ?? appName;
     final status = state.isOffline ? '离线模式' : '在线';
     final profile = ref.watch(currentProfileProvider);
     final subscription = profile?.subscriptionInfo;
     final usage = subscription?.usage;
     return DashboardCard(
-      semanticLabel: 'GVBoard',
+      semanticLabel: appName,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const DashboardCardHeader(
             glyph: AppGlyphs.profiles,
-            title: 'GVBoard',
+            title: appName,
           ),
           const SizedBox(height: 12),
           Text(email, maxLines: 1, overflow: TextOverflow.ellipsis),

@@ -47,11 +47,11 @@ class AppTray implements TrayPort {
 
   String _trayIconDir(bool monochrome) {
     if (isWindows) {
-      return 'assets/images/tray/windows';
+      return 'branding/tray/windows';
     }
     return _isTemplate(monochrome)
-        ? 'assets/images/tray/macos'
-        : 'assets/images/tray/unix';
+        ? 'branding/tray/macos'
+        : 'branding/tray/unix';
   }
 
   String getTrayIcon({

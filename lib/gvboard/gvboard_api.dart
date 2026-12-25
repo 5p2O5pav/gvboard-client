@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 
+import '../common/branding.dart';
 import '../oss/oss.dart';
 import 'subscription.dart';
 import 'user_center.dart';
@@ -355,7 +356,7 @@ class GvboardApi {
     bool failover = true,
   }) async {
     if (config.apis.isEmpty) {
-      throw const GvboardApiException('未配置 GVBoard API');
+      throw const GvboardApiException('未配置 $appName API');
     }
     Object? lastError;
     final start = _apiIndex;
@@ -393,17 +394,17 @@ class GvboardApi {
                 ? _errorMessage(
                     body.cast<String, dynamic>(),
                     statusCode,
-                    fallback: 'GVBoard 服务暂时不可用',
+                    fallback: '$appName 服务暂时不可用',
                   )
-                : 'GVBoard 服务暂时不可用';
+                : '$appName 服务暂时不可用';
             lastError = GvboardApiException(message, statusCode: statusCode);
             continue;
           }
           if (body is! Map) {
             throw GvboardApiException(
               statusCode == null
-                  ? 'GVBoard 返回格式错误'
-                  : 'GVBoard 返回格式错误（HTTP $statusCode）',
+                  ? '$appName 返回格式错误'
+                  : '$appName 返回格式错误（HTTP $statusCode）',
               statusCode: statusCode,
             );
           }
@@ -427,7 +428,7 @@ class GvboardApi {
           if (envelope['data'] == null) {
             return null as T;
           }
-          throw const GvboardApiException('GVBoard 响应缺少 data 字段');
+          throw const GvboardApiException('$appName 响应缺少 data 字段');
         } on GvboardApiException catch (error) {
           if (error.statusCode == null || error.statusCode! < 500) rethrow;
           lastError = error;
@@ -442,12 +443,12 @@ class GvboardApi {
     if (lastError is GvboardApiException) {
       final error = lastError;
       throw GvboardApiException(
-        '无法连接 GVBoard：${error.message}',
+        '无法连接 $appName：${error.message}',
         statusCode: error.statusCode,
       );
     }
     throw GvboardApiException(
-      '无法连接 GVBoard：${_networkErrorMessage(lastError)}',
+      '无法连接 $appName：${_networkErrorMessage(lastError)}',
     );
   }
 
@@ -494,7 +495,7 @@ class GvboardApi {
     final code =
         statusCode ??
         (body['code'] is num ? (body['code'] as num).toInt() : null);
-    final base = fallback ?? 'GVBoard 请求失败';
+    final base = fallback ?? '$appName 请求失败';
     return code == null ? base : '$base（HTTP $code）';
   }
 }

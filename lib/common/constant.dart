@@ -9,7 +9,8 @@ import 'package:gvboard/enum/enum.dart';
 import 'package:gvboard/models/models.dart';
 import 'package:material_ui/material_ui.dart';
 
-const appName = String.fromEnvironment('CLIENT_NAME', defaultValue: 'GVBoard');
+export 'branding.dart';
+
 const appHelperService = 'GVBoardHelperService';
 const coreManifestName = 'manifest.json';
 const browserUa =
@@ -35,7 +36,6 @@ const dedicatedClientBuild = bool.fromEnvironment(
   defaultValue: bool.fromEnvironment('dart.vm.product'),
 );
 const gvboardOssKey = String.fromEnvironment('GVBOARD_OSS_KEY');
-const defaultCustomerServiceUrl = 'https://sever.326292.xyz/chat.html';
 
 const disclaimerVersion = 1;
 

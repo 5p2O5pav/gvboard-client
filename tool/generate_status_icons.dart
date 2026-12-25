@@ -4,9 +4,9 @@ import 'dart:typed_data';
 import 'src/icons/ico.dart';
 
 const sourceDir = 'assets_source/images/icon';
-const pngOutputDir = 'assets/images/tray/unix';
-const icoOutputDir = 'assets/images/tray/windows';
-const macosOutputDir = 'assets/images/tray/macos';
+const pngOutputDir = 'branding/tray/unix';
+const icoOutputDir = 'branding/tray/windows';
+const macosOutputDir = 'branding/tray/macos';
 const statusIconNames = ['status_1', 'status_2', 'status_3', 'status_4'];
 const macosStatusIconSources = {
   'status_1': '$sourceDir/glyph.svg',
@@ -14,8 +14,8 @@ const macosStatusIconSources = {
 };
 const trayBaseSize = 18;
 const trayScales = [1, 2, 3, 4];
-const appIconSource = 'assets/images/icon.png';
-const appIconOutput = 'windows/runner/resources/app_icon.ico';
+const appIconSource = 'branding/app_icon.png';
+const appIconOutput = 'build/branding/windows/app_icon.ico';
 
 Future<void> main() async {
   final rsvgConvert = await _findExecutable('rsvg-convert');

@@ -1,10 +1,20 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     id("com.android.library")
 }
 
-val clientName = System.getenv("CLIENT_NAME") ?: "GVBoard"
+val brandingProperties = Properties().apply {
+    val brandingFile = rootProject.projectDir.parentFile.resolve("build/branding/android.properties")
+    if (brandingFile.exists()) {
+        brandingFile.inputStream().use { load(it) }
+    }
+}
+val clientName = brandingProperties.getProperty("client.name")
+    ?: System.getenv("CLIENT_NAME")
+    ?: "GVBoard"
+val debugAppName = brandingProperties.getProperty("client.debug.name") ?: "$clientName Debug"
 
 android {
     namespace = "com.follow.gvboard.common"
@@ -13,6 +23,7 @@ android {
     defaultConfig {
         minSdk = libs.versions.minSdk.get().toInt()
         resValue("string", "app_name", clientName)
+        resValue("string", "debug_app_name", debugAppName)
         resValue("string", "service_channel_name", "$clientName Service")
     }
 

@@ -93,9 +93,9 @@ class AccountView extends ConsumerWidget {
                 title: const Text('访问官网'),
                 onTap: () => InternalBrowserPage.open(
                   context,
-                  state.oss?.officialWebsite.isNotEmpty == true
-                      ? state.oss!.officialWebsite
-                      : 'https://gvboard.161486.xyz',
+                  state.oss?.siteUrl.isNotEmpty == true
+                      ? state.oss!.siteUrl
+                      : defaultWebsiteUrl,
                   title: '官网',
                 ),
               ),
@@ -211,7 +211,7 @@ class AccountView extends ConsumerWidget {
   static Future<void> _logout(WidgetRef ref) async {
     final profiles = ref.read(profilesProvider);
     for (final profile in profiles) {
-      if (profile.label.startsWith('GVBoard ')) {
+      if (profile.label.startsWith('$appName ')) {
         await ref
             .read(profilesActionProvider.notifier)
             .deleteProfile(profile.id);

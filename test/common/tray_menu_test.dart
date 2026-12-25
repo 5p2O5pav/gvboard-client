@@ -209,7 +209,7 @@ void main() {
       expect(
         base['bytes'],
         base64Encode(
-          File('assets/images/tray/macos/status_4.png').readAsBytesSync(),
+          File('branding/tray/macos/status_4.png').readAsBytesSync(),
         ),
       );
     });
@@ -251,9 +251,7 @@ void main() {
     final base = reps.firstWhere((rep) => rep['scale'] == 1.0);
     expect(
       base['bytes'],
-      base64Encode(
-        File('assets/images/tray/unix/status_3.png').readAsBytesSync(),
-      ),
+      base64Encode(File('branding/tray/unix/status_3.png').readAsBytesSync()),
     );
     expect(
       _item(showCall(), currentAppLocalizations.monochromeIcon)['checked'],

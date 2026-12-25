@@ -21,8 +21,19 @@ val hasReleaseSigning = releaseStoreFile.exists() &&
     releaseStorePassword != null &&
     releaseKeyAlias != null &&
     releaseKeyPassword != null
-val clientApplicationId = System.getenv("CLIENT_APPLICATION_ID") ?: "com.follow.gvboard"
-val clientName = System.getenv("CLIENT_NAME") ?: "GVBoard"
+val brandingProperties = Properties().apply {
+    val brandingFile = rootProject.projectDir.parentFile.resolve("build/branding/android.properties")
+    if (brandingFile.exists()) {
+        brandingFile.inputStream().use { load(it) }
+    }
+}
+val clientApplicationId = brandingProperties.getProperty("application.id")
+    ?: System.getenv("CLIENT_APPLICATION_ID")
+    ?: "com.follow.gvboard"
+val clientName = brandingProperties.getProperty("client.name")
+    ?: System.getenv("CLIENT_NAME")
+    ?: "GVBoard"
+val brandingResDir = rootProject.projectDir.parentFile.resolve("build/branding/android/res")
 
 android {
     namespace = "com.follow.gvboard"
@@ -85,6 +96,11 @@ android {
     sourceSets {
         // Unit tests live under android/tests/ instead of each module's src/test.
         getByName("test").java.setSrcDirs(listOf("../tests/app"))
+        for (variant in listOf("debug", "release")) {
+            if (brandingResDir.isDirectory) {
+                getByName(variant).res.srcDir(brandingResDir)
+            }
+        }
     }
 }
 

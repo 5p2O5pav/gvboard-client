@@ -1,6 +1,6 @@
 display_name: GVBoard
 
-icon: ./assets/images/icon.png
+icon: ./branding/app_icon.png
 
 supported_mime_type:
   - x-scheme-handler/clash

@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../common/branding.dart';
 import '../gvboard/gvboard.dart';
 import '../oss/oss.dart';
 import 'account_state.dart';
@@ -213,7 +214,7 @@ class AccountController extends ValueNotifier<AccountState> {
 
   GvboardApi requireApi() {
     final api = _api;
-    if (api == null) throw const GvboardApiException('当前未连接 GVBoard');
+    if (api == null) throw const GvboardApiException('当前未连接 $appName');
     return api;
   }
 

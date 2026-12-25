@@ -4,6 +4,13 @@ project(GVBoard LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
+set(BRANDING_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/../build/branding/branding.cmake")
+if(EXISTS "${BRANDING_CONFIG}")
+  include("${BRANDING_CONFIG}")
+  set(CLIENT_BINARY_NAME "${BRANDING_BINARY_NAME}")
+  set(CLIENT_NAME "${BRANDING_NAME}")
+  set(CLIENT_ICON_PATH "${BRANDING_WINDOWS_ICON}")
+endif()
 if(NOT CLIENT_BINARY_NAME AND DEFINED ENV{CLIENT_BINARY_NAME})
   set(CLIENT_BINARY_NAME "$ENV{CLIENT_BINARY_NAME}")
 endif()
@@ -17,6 +24,14 @@ endif()
 set(CLIENT_DISPLAY_NAME "${CLIENT_NAME}")
 if(NOT CLIENT_DISPLAY_NAME)
   set(CLIENT_DISPLAY_NAME "GVBoard")
+endif()
+if(NOT CLIENT_ICON_PATH)
+  set(CLIENT_ICON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../build/branding/windows/app_icon.ico")
+endif()
+if(NOT EXISTS "${CLIENT_ICON_PATH}")
+  message(FATAL_ERROR
+    "Windows branding icon is missing. Run `dart run tool/apply_branding.dart` "
+    "or `dart run tool/build.dart windows` first.")
 endif()
 configure_file(
   "${CMAKE_CURRENT_SOURCE_DIR}/runner/build_config.h.in"

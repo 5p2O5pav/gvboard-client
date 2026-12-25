@@ -2,11 +2,11 @@
     xmlns:tools="http://schemas.android.com/tools">
     <application
         android:icon="@mipmap/ic_launcher"
-        android:label="GVBoard Debug"
+        android:label="@string/debug_app_name"
         tools:replace="android:label">
         <service
             android:name=".TileService"
-            android:label="GVBoard Debug"
+            android:label="@string/debug_app_name"
             tools:replace="android:label" />
     </application>
 </manifest>

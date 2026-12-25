@@ -101,18 +101,18 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/oss/
     - assets/data/
     - assets/fonts/
     - assets/images/
     - assets/images/avatar/
     - assets/images/services/
+    - branding/app_icon.png
     - core/Clash.Meta/component/ca/ca-certificates.crt
-    - path: assets/images/tray/unix/
+    - path: branding/tray/unix/
       platforms: [ linux, macos ]
-    - path: assets/images/tray/macos/
+    - path: branding/tray/macos/
       platforms: [ macos ]
-    - path: assets/images/tray/windows/
+    - path: branding/tray/windows/
       platforms: [ windows ]
   shaders:
     - shaders/liquid_glass.frag

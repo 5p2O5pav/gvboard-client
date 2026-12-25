@@ -153,7 +153,7 @@ class ApplicationState extends ConsumerState<Application> {
       for (final item in ordered) {
         final url = item.subscribeUrl;
         if (url.isEmpty || item.banned || item.isExpired) continue;
-        final label = 'GVBoard ${item.id}';
+        final label = '$appName ${item.id}';
         Profile? existing;
         for (final candidate in ref.read(profilesProvider)) {
           if (candidate.label == label) {

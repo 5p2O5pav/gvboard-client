@@ -1,8 +1,8 @@
 # GVBoard Client
 
-这是一个基于 Flutter 和 mihomo（Clash.Meta）核心的客户端项目。本仓库已经包含 GVBoard 专属客户端、远程 OSS 配置、Android/Windows GitHub Actions 打包流程以及 `core/Clash.Meta` Git submodule。
+这是一个基于 Flutter 和 mihomo（Clash.Meta）核心的客户端项目。本仓库已经包含 GVBoard 专属客户端、远程 OSS 配置、Android/Windows GitHub Actions 打包流程、Linux 构建支持以及 `core/Clash.Meta` Git submodule。
 
-本文面向 Fork 本项目后自行制作客户端的用户，说明从配置、OSS 加密到 GitHub Actions 打包的完整流程。
+本文面向 Fork 本项目后自行制作客户端的用户，说明从配置、OSS 加密到 GitHub Actions 打包的完整流程。品牌、包名、版本、官网/客服/OSS 地址和图标都集中在 `branding.yaml` 与 `branding/` 两个入口中。
 
 ## 目录
 
@@ -53,20 +53,16 @@ git submodule update --init --recursive
 1. 打开 GitHub 仓库的 **Actions**。
 2. 选择 **package clients**。
 3. 点击 **Run workflow**。
-4. 填写参数并点击运行。
+4. 选择 `platforms` 后点击运行。
 5. 等待任务完成，在任务页面底部的 **Artifacts** 下载产物。
 
-工作流参数如下：
+工作流参数只有：
 
-| 参数 | 作用 | 示例 |
+| 参数 | 作用 | 可选值 |
 | --- | --- | --- |
-| `name` | 客户端显示名称、窗口标题及 Android 应用名称 | `My Client` |
-| `binary_name` | Windows 可执行文件名，不要填写 `.exe` | `MyClient` |
-| `application_id` | Android applicationId，必须是合法且唯一的包名 | `com.example.myclient` |
-| `version` | 客户端版本名称 | `1.0.0` |
-| `build_number` | Android versionCode，必须是整数且应递增 | `2026112401` |
-| `oss_url` | 远程加密 OSS 文件的 HTTPS 地址 | `https://example.com/client.oss` |
-| `platforms` | 构建平台，可选 `android`、`windows` 或 `both` | `both` |
+| `platforms` | 本次打包的平台 | `both`、`android`、`windows` |
+
+名称、包名、版本、官网/客服地址、远程 OSS 地址和图标全部来自仓库中的 `branding.yaml` 与 `branding/`，运行工作流前先修改并提交它们即可。工作流会自动执行 `dart run tool/apply_branding.dart --github-env` 生成打包所需的资源。
 
 Android 会生成以下 ABI 的 APK：
 
@@ -100,7 +96,7 @@ Windows 会生成：
 | --- | --- |
 | `GVBOARD_OSS_KEY` | OSS 加密所使用的 32 字节密钥，填写 Base64 或 64 位十六进制字符串 |
 
-密钥必须与加密 OSS 文件时使用的密钥完全一致。不要把密钥写入 Git 仓库、`index.json`、明文 OSS 文件或 Issue。
+密钥必须与加密 OSS 文件时使用的密钥完全一致。不要把密钥写入 Git 仓库、`branding.yaml`、明文 OSS 文件或 Issue。
 
 ### Android 正式签名
 
@@ -125,81 +121,87 @@ PowerShell 将 keystore 转成 Base64 的示例：
 
 ## 品牌和版本配置
 
-### GitHub Actions 中临时修改
+所有打包前可变内容集中在两个入口：
 
-最简单的方式是在 **Run workflow** 页面直接修改 `name`、`binary_name`、`application_id`、`version` 和 `build_number`。这些值只影响本次运行，不会修改仓库文件。
+- `branding.yaml`：名称、包名、版本、官网/客服地址、远程 OSS 地址、兜底 API 地址，以及 Windows 可执行文件名；
+- `branding/`：应用图标、Android TV 横幅和各平台托盘图标源文件。
 
-### 默认值：`branding.yaml`
+不需要修改 Android Gradle、Windows CMake、Linux runner 或 Dart 常量中的品牌值。打包前脚本会把这两个入口生成到被 git 忽略的 `build/branding/` 目录，再交给 Flutter、Android、Windows 和 Linux 构建使用；生成文件不入库。
 
-仓库根目录的 `branding.yaml` 用于记录默认品牌信息：
+### `branding.yaml`
 
 ```yaml
 name: GVBoard
+short_name: GVBoard
 binary_name: GVBoard
 application_id: com.follow.gvboard
 version: 0.0.1
 build_number: 2026102401
-android_icon: assets/images/icon.png
-windows_icon: windows/runner/resources/app_icon.ico
+
+website_url: https://gvboard.161486.xyz
+customer_service_url: https://sever.326292.xyz/chat.html
+oss_url: https://oss.161486.xyz/demo.json
+fallback_api_urls:
+  - https://gvboard.161486.xyz/api/ehldtufcvf
 ```
 
-当前 GitHub 工作流的输入默认值写在 `.github/workflows/package.yml` 中。修改 `branding.yaml` 不会自动修改 Actions 输入框的默认值；如果要改变 GitHub 页面中的默认值，需要同时修改 `package.yml` 对应的 `default`。
+| 字段 | 说明 |
+| --- | --- |
+| `name` | 客户端显示名称；用于窗口标题、Android 应用名称、Linux 标题、关于页、默认品牌名和提示文案 |
+| `short_name` | 短品牌名称，用于生成的兜底 OSS 配置 |
+| `binary_name` | Windows 可执行文件名，不要填写 `.exe`，不要包含路径分隔符 |
+| `application_id` | Android applicationId 和 Linux application id；必须是合法包名。Android 内部 namespace 保持原值，仅作为内部标识不变 |
+| `version` | 版本名称，例如 `1.0.0` |
+| `build_number` | Android versionCode，必须是正整数；上传新版本时通常需要递增 |
+| `website_url` | 默认官网地址；远程 OSS 未提供有效官网时显示在登录页和“我的 → 访问官网” |
+| `customer_service_url` | 默认客服地址；远程 OSS 未提供客服地址时用于登录页和“我的 → 联系客服” |
+| `oss_url` | 远程加密 OSS 文件的 HTTPS 地址；每次启动都会优先尝试拉取 |
+| `fallback_api_urls` | 兜底 OSS 配置使用的 API 地址列表，可写一个或多个 HTTPS 地址 |
 
-### 直接修改源码默认值
+所有地址必须是 HTTPS 地址。运行 `tool/build.dart` 或 `tool/apply_branding.dart` 时会校验字段格式和图片是否存在；配置不合法会直接报错并停止打包。`build_config.yaml` 中除了下面的兜底开关外，其他 core/helper 配置不受本方案影响。
 
-如果需要让本地构建也使用自己的默认品牌，可以修改：
+### `branding/` 图片
 
-- Android 包名和应用名：`android/app/build.gradle.kts`；
-- Android 公共模块应用名：`android/common/build.gradle.kts`；
-- Flutter 内部默认显示名：`lib/common/constant.dart`；
-- Windows 构建名称和文件属性：`windows/CMakeLists.txt`、`windows/runner/build_config.h.in`、`windows/runner/Runner.rc`；
-- 窗口标题及桌面端行为：`lib/manager/window_manager.dart` 等窗口管理代码。
+`branding/` 使用固定文件名，替换文件即可，不需要手动准备所有尺寸：
 
-通常不需要改这些源码文件。优先使用 Actions 参数或本地构建时的环境变量：
+| 路径 | 必填 | 用途 |
+| --- | --- | --- |
+| `branding/app_icon.png` | 是 | 主图标源文件，建议 1024x1024、正方形 PNG；自动生成 Android 各密度图标、Android 8+ 自适应图标、Android TV 图标、Windows `.ico`、Linux 图标、关于页图标和 Linux 窗口图标 |
+| `branding/tv_banner.png` | 否 | Android TV 横幅；不提供时会用主图标自动生成 320x180 横幅 |
+| `branding/tray/windows/status_1.ico` 到 `status_4.ico` | 是 | Windows 托盘各状态图标 |
+| `branding/tray/unix/status_1.png` 到 `status_4.png` | 是 | Linux/Unix 托盘各状态图标；可额外放置 `2.0x/`、`3.0x/`、`4.0x/` 下的同名高分图 |
+| `branding/tray/macos/status_1.png`、`status_4.png` | 是 | macOS 模板图标和通用状态图标；同样支持高分目录 |
 
-```powershell
-$env:CLIENT_NAME = "My Client"
-$env:CLIENT_APPLICATION_ID = "com.example.myclient"
-$env:CLIENT_BINARY_NAME = "MyClient"
-flutter build windows --release --build-name 1.0.0 --build-number 2026112401 --dart-define=CLIENT_NAME="My Client"
+托盘图标状态：`status_1` 启动中、`status_2` 已停止、`status_3` TUN 运行中、`status_4` 安全模式。替换图标后提交 `branding/` 即可；不要把 `build/branding/` 提交到仓库。
+
+Linux/Windows 打包发布配置的品牌化副本会生成到 `build/branding/packaging/`（例如 `linux/deb/make_config.yaml`、`linux/rpm/make_config.yaml`、`linux/appimage/make_config.yaml`、`windows/exe/make_config.yaml`）；使用 `flutter_distributor` 等工具制作安装包时，可从该目录取用对应配置。
+
+### 兜底 OSS 开关
+
+`build_config.yaml` 中新增：
+
+```yaml
+bundle_fallback_oss: true
 ```
 
-Android 使用 `CLIENT_APPLICATION_ID` 和 `CLIENT_NAME`，Windows 使用 `CLIENT_NAME` 和 `CLIENT_BINARY_NAME`。Flutter 页面使用 `--dart-define=CLIENT_NAME=...` 获取名称，因此本地构建时建议同时设置环境变量和 `--dart-define`。
+- `true`：远程 `oss_url` 拉取失败时，使用由 `branding.yaml` 生成的本地明文兜底配置（品牌、官网、客服、`fallback_api_urls`、离线 7 天）。兜底配置的 `oss_id` 自动为 `<application_id>.fallback`，与远程配置缓存键隔离。
+- `false`：只使用远程 `oss_url`，不生成兜底配置；首次启动拉取失败且无本地缓存时，登录页会提示无配置/网络异常，可点击刷新重试。
 
-### 图标
-
-- Android 图标源文件：`assets/images/icon.png`。GitHub Actions 会用 ImageMagick 自动生成 `mipmap-mdpi` 到 `mipmap-xxxhdpi` 的启动图标。
-- Windows 图标：`windows/runner/resources/app_icon.ico`。
-
-Android 图标建议使用正方形 PNG，Windows 必须使用有效的 `.ico` 文件。替换图标后应提交资源文件；不要提交本地生成的 `build/` 目录。
+无论开关如何设置，**远程 OSS 始终优先**；`branding.yaml` 中的官网和客服地址只是远程 OSS 缺字段时的兜底。
 
 ## OSS 配置
 
-OSS 配置用于告诉客户端使用哪个网站、API、客服地址、离线策略和更新信息。字段完整示例见：
+OSS 配置用于告诉客户端使用哪个网站、API、客服地址、离线策略和更新信息。远程加密 OSS 的明文格式/字段示例见：
 
 `assets/oss/example.jsonc`
 
-程序实际读取的入口是：
+客户端打包时只从 `branding.yaml` 读取一个远程入口 `oss_url`，对应文件需要是加密后的 `.oss` 内容：
 
-`assets/oss/index.json`
+1. 先尝试通过 HTTPS 下载 `oss_url`，使用 `GVBOARD_OSS_KEY` 解密并校验；
+2. 远程失败时，如果 `build_config.yaml` 的 `bundle_fallback_oss` 为 `true`，使用由 `branding.yaml` 生成的本地明文兜底配置；
+3. 远程和兜底都不可用时，使用本地缓存（如有）；没有缓存则登录页提示无配置/网络异常。
 
-默认入口如下：
-
-```json
-{
-  "configs": [
-    "https://example.com/client.oss",
-    "assets/oss/default.json"
-  ]
-}
-```
-
-`configs` 会按顺序尝试：
-
-1. HTTPS 地址：下载 Base64 编码的 AES-256-GCM 密文，使用 `GVBOARD_OSS_KEY` 解密；
-2. 本地路径：读取 Flutter Asset 中的明文 JSON，例如 `assets/oss/default.json`。
-
-远程配置失败时，程序会继续尝试后面的配置。建议保留本地 `default.json` 作为首次启动或远程服务暂时不可用时的兜底配置。正式使用时可以把它改成自己的安全默认配置，但不要在里面放服务器密码、支付密钥或其他后端 Secret。
+兜底配置只包含 `branding.yaml` 中配置的品牌、官网、客服、API 和默认离线策略；远程 OSS 中提供的字段始终优先。不要把服务器密码、支付密钥或其他后端 Secret 写进 `branding.yaml`。
 
 ### OSS 字段说明
 
@@ -223,13 +225,13 @@ OSS 配置用于告诉客户端使用哪个网站、API、客服地址、离线�
 | `network.api_timeout_seconds` | 是 | API 请求超时时间。 |
 | `network.api_retry_count` | 是 | API 请求失败后的重试次数。 |
 
-### `index.json` 与远程地址的注意事项
+### 远程 OSS 地址的注意事项
 
 - 远程地址必须使用 HTTPS，并且返回内容必须是纯文本 Base64，不要返回 JSON 包装对象、HTML 错误页或带 Markdown 的内容。
-- `oss_url` 传给 GitHub Actions 的值会替换 `assets/oss/index.json` 中 `configs[0]` 的内容，因此它应当指向加密后的 `.oss` 文件，而不是明文 `.json`。
+- `branding.yaml` 的 `oss_url` 应当指向加密后的 `.oss` 文件，而不是明文 `.json`。
 - 如果使用 GitHub Pages、对象存储或 CDN 托管文件，确认匿名请求可以读取文件，并确认 CDN 不会把内容改写成 HTML。
 - 更新远程 OSS 文件后不需要重新打包客户端；客户端每次启动都会在后台尝试获取。若要切换密钥，则必须重新打包并更新 `GVBOARD_OSS_KEY`。
-- 如果配置多个 OSS 做灾备，每份配置必须使用不同的 `oss_id`，例如 `my_client_primary` 和 `my_client_backup`。相同 `oss_id` 会造成本地缓存键冲突，后加载的配置可能覆盖先加载的配置。
+- 远程 OSS 的 `oss_id` 不要与兜底配置的 `<application_id>.fallback` 相同，否则本地缓存键会冲突。
 
 ## 创建和加密 OSS 文件
 
@@ -295,41 +297,15 @@ dart run tool/encrypt_oss.dart `
 
 ### 4. 托管并配置地址
 
-把 `client.oss` 上传到自己的 HTTPS 静态文件地址，测试它返回的是否是 Base64 文本。然后任选一种方式使用：
+把 `client.oss` 上传到自己的 HTTPS 静态文件地址，确认它返回的是纯 Base64 文本。然后把地址写入 `branding.yaml`：
 
-- GitHub Actions：运行工作流时把地址填到 `oss_url`；
-- 本地/固定配置：把地址写到 `assets/oss/index.json` 的 `configs[0]`。
-
-如果要将 OSS 文件随客户端一起打包，也可以把明文文件放入 `assets/oss/` 并在 `index.json` 中使用相对路径。但这种方式不具备远程加密配置的保护能力，且每次修改都需要重新构建客户端。
-
-### 多 OSS 灾备配置
-
-如果需要配置主 OSS 和备用 OSS，建议这样写：
-
-```json
-{
-  "configs": [
-    "https://example.com/my-client-primary.oss",
-    "https://example.com/my-client-backup.oss"
-  ]
-}
+```yaml
+oss_url: https://example.com/client.oss
+fallback_api_urls:
+  - https://api.example.com
 ```
 
-两份配置使用不同的 `oss_id`：
-
-```json
-// 主 OSS
-"oss_id": "my_client_primary"
-```
-
-```json
-// 备用 OSS
-"oss_id": "my_client_backup"
-```
-
-这样每份配置都会有独立的本地缓存。客户端启动时优先使用 `configs` 中的第一份配置；登录或恢复连接失败时，会继续尝试其他配置。客户端记住某个 OSS 最近登录成功后，下次恢复登录会优先尝试该 OSS。
-
-不要让主 OSS 和备用 OSS 使用相同的 `oss_id`。`oss_id` 同时是本地缓存键和最近使用配置的标识，相同名称会让两份配置互相覆盖，降低灾备效果。
+GitHub Actions 和本地 `dart run tool/build.dart ...` 都会在打包前自动读取这份配置。远程 OSS 拉取失败时是否使用本地生成的兜底配置由 `build_config.yaml` 的 `bundle_fallback_oss` 控制；远程配置始终优先。
 
 ### 客户端启动和离线缓存
 
@@ -344,50 +320,46 @@ dart run tool/encrypt_oss.dart `
 
 ## 本地构建
 
-建议使用与工作流一致的工具版本：Flutter `3.47.6`、Go `1.27.1`、Android NDK `r28c`。Android 还需要 JDK 17 和 Android SDK；Windows 需要 Windows、Flutter Windows Desktop 支持以及 Go 环境。
+建议使用与工作流一致的工具版本：Flutter `3.47.6`、Go `1.27.1`、Android NDK `r28c`。Android 还需要 JDK 17 和 Android SDK；Windows 需要 Windows、Flutter Windows Desktop 支持以及 Go 环境；Linux 需要 GTK 3 等 Flutter Linux 桌面构建依赖。
 
-首次构建：
+首次准备：
 
 ```bash
 flutter pub get
 git submodule update --init --recursive
 ```
 
-Windows：
-
-```powershell
-$env:CLIENT_NAME = "My Client"
-$env:CLIENT_BINARY_NAME = "MyClient"
-flutter build windows --release `
-  --build-name 1.0.0 `
-  --build-number 2026112401 `
-  --dart-define=CLIENT_NAME="My Client" `
-  --dart-define=GVBOARD_OSS_KEY="<你的密钥>" `
-  --dart-define=GVBOARD_DEDICATED_CLIENT=true
-```
-
-Android：
+本地打包统一使用下面的命令（会先自动读取 `branding.yaml` 和 `branding/` 生成 `build/branding/`，再调用对应平台的 Flutter 构建）：
 
 ```bash
-CLIENT_NAME="My Client" \
-CLIENT_APPLICATION_ID="com.example.myclient" \
-flutter build apk --release --split-per-abi \
-  --build-name 1.0.0 \
-  --build-number 2026112401 \
-  --dart-define=CLIENT_NAME="My Client" \
-  --dart-define=GVBOARD_OSS_KEY="<你的密钥>" \
-  --dart-define=GVBOARD_DEDICATED_CLIENT=true
+# Linux / macOS / Git Bash
+export GVBOARD_OSS_KEY="<你的密钥>"
+dart run tool/build.dart android
+dart run tool/build.dart windows
+dart run tool/build.dart linux
 ```
 
-`GVBOARD_DEDICATED_CLIENT=true` 会启用 GVBoard 专属客户端界面。将其设为 `false` 可以保留原有配置管理入口，但不会关闭 GVBoard 登录、商店、我的、自动订阅和离线缓存功能。
+```powershell
+# Windows PowerShell
+$env:GVBOARD_OSS_KEY = "<你的密钥>"
+dart run tool/build.dart android
+dart run tool/build.dart windows
+dart run tool/build.dart linux
+```
 
-本地 Release Android 构建如果没有 `android/app/keystore.jks` 和 `android/local.properties` 中的签名信息，也会使用 debug 签名并追加 `.dev` 包名后缀。正式发布前请使用自己的签名文件。
+- 命令会自动传入 `branding.yaml` 中的 `version`、`build_number` 和所有品牌参数；
+- `android` 默认带 `--split-per-abi` 生成拆分 APK，额外参数会原样传给 `flutter build`，例如 `dart run tool/build.dart android --no-split-per-abi`；
+- 如果要在 `flutter run` 等直接调用 Flutter 的场景中使用最新品牌，先执行 `dart run tool/apply_branding.dart`；或者只在本地打包时使用上面的统一命令；
+- `GVBOARD_DEDICATED_CLIENT=true` 由统一命令自动传入，会启用 GVBoard 专属客户端界面。如果直接调用 Flutter 构建并需要关闭它，可自行传 `--dart-define=GVBOARD_DEDICATED_CLIENT=false`；这不会关闭 GVBoard 登录、商店、我的、自动订阅和离线缓存功能；
+- 本地 Release Android 构建如果没有 `android/app/keystore.jks` 和 `android/local.properties` 中的签名信息，会使用 debug 签名并追加 `.dev` 包名后缀。正式发布前请使用自己的签名文件。
+
+修改 `branding.yaml` 或 `branding/` 后重新执行统一命令即可，不需要手动清理之前的生成文件；脚本会重新生成到 `build/branding/`。
 
 ## 常见问题和注意事项
 
-### 修改了 `branding.yaml`，为什么 Actions 默认值没变？
+### 修改了 `branding.yaml`，为什么本地直接运行 `flutter build` 没变化？
 
-`branding.yaml` 是品牌配置记录文件，当前工作流不会自动解析它。GitHub Actions 页面显示的默认值来自 `.github/workflows/package.yml`，需要同步修改该文件的 `default`。
+`branding.yaml` 和 `branding/` 会先由脚本生成到 `build/branding/`，生成文件不入库。本地打包请使用 `dart run tool/build.dart <android|windows|linux>`，它会自动执行生成步骤；如果直接调用 `flutter build` 或 `flutter run`，需要先运行 `dart run tool/apply_branding.dart`。GitHub Actions 会自动执行生成步骤，不需要额外操作。
 
 ### OSS 修改后客户端没有立即变化
 
@@ -395,7 +367,7 @@ flutter build apk --release --split-per-abi \
 
 ### 远程 OSS 加载失败
 
-依次检查：URL 是否为 HTTPS、文件是否可匿名访问、返回值是否为纯 Base64、加密密钥是否一致、明文配置是否为合法 JSON，以及 `apis` 是否至少包含一个有效 API。客户端失败后会尝试 `index.json` 中的下一个配置。
+依次检查：`branding.yaml` 的 `oss_url` 是否为 HTTPS、文件是否可匿名访问、返回值是否为纯 Base64、加密密钥是否一致、明文配置是否为合法 JSON，以及 `apis` 是否至少包含一个有效 API。远程失败后会尝试由 `branding.yaml` 生成的兜底配置（如果 `build_config.yaml` 的 `bundle_fallback_oss: true` 且 `fallback_api_urls` 非空），否则只能依赖本地缓存。也可以在登录页点击闪电按钮刷新重试。
 
 ### 包名或版本号不合法
 
@@ -405,7 +377,7 @@ Android `application_id` 必须符合 Android 包名格式，例如 `com.example
 
 以下文件不应上传到 GitHub：
 
-- `build/`、`dist/`、`.dart_tool/`、`coverage/`、`libclash/`；
+- `build/`（包括自动生成的 `build/branding/`）、`dist/`、`.dart_tool/`、`coverage/`、`libclash/`；
 - `env.json`、`android/local.properties`；
 - `android/app/keystore.jks`、其他签名文件；
 - OSS 明文密钥、后端 Secret、个人缓存和本地构建产物。

@@ -6,3 +6,7 @@ core_name: GVBoardCore
 output_dir: libclash
 helper_dir: services/helper
 helper_name: GVBoardHelperService
+
+# Include a bundled explicit-plaintext fallback OSS configuration generated from
+# branding.yaml. Remote oss_url is always tried first.
+bundle_fallback_oss: true

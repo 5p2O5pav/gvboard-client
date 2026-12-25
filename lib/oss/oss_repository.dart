@@ -1,8 +1,8 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 import 'package:dio/dio.dart';
 import 'package:gvboard/common/constant.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'oss_config.dart';
@@ -19,29 +19,25 @@ class OssRepository {
   }
 
   Future<List<OssConfig>> loadBundledAll() async {
-    final indexText = await rootBundle.loadString('assets/oss/index.json');
-    final index = jsonDecode(indexText);
-    if (index is! Map || index['configs'] is! List) {
-      throw const FormatException('OSS 配置索引格式错误');
-    }
     final configs = <OssConfig>[];
-    for (final path in (index['configs'] as List).whereType<String>()) {
+    if (defaultOssUrl.isNotEmpty) {
       try {
-        if (path.startsWith('http://') || path.startsWith('https://')) {
-          configs.add(await loadRemoteEncrypted(path));
-        } else {
-          configs.add(OssConfig.fromText(await rootBundle.loadString(path)));
-        }
+        configs.add(await loadRemoteEncrypted(defaultOssUrl));
       } on Object {
-        continue;
+        // The remote OSS is always preferred; failures fall through to the
+        // bundled fallback when enabled.
       }
+    }
+    if (bundleFallbackOss) {
+      final fallback = buildBundledFallbackOssConfig();
+      if (fallback != null) configs.add(fallback);
     }
     return configs;
   }
 
   Future<OssConfig> loadRemoteEncrypted(String url) async {
     if (gvboardOssKey.isEmpty) {
-      throw const FormatException('未配置 GVBoard OSS 解密密钥');
+      throw const FormatException('未配置 $appName OSS 解密密钥');
     }
     final response = await _dio
         .get<String>(url, options: Options(responseType: ResponseType.plain))
@@ -195,6 +191,61 @@ class OssRepository {
           int.parse(value.substring(i, i + 2), radix: 16),
       ]);
     }
-    throw const FormatException('GVBoard OSS 密钥必须是 32 字节 Base64 或 64 位十六进制');
+    throw const FormatException('$appName OSS 密钥必须是 32 字节 Base64 或 64 位十六进制');
   }
+}
+
+/// Bundled explicit-plaintext OSS configuration generated from the build-time
+/// `branding.yaml` values. Used only when the remote OSS cannot be loaded and
+/// `bundle_fallback_oss` is enabled in `build_config.yaml`.
+OssConfig? buildBundledFallbackOssConfig() {
+  final apiUrls = defaultFallbackApiUrls;
+  if (apiUrls.isEmpty) return null;
+  return buildFallbackOssConfig(
+    applicationId: appApplicationId,
+    name: appName,
+    shortName: appShortName,
+    websiteUrl: defaultWebsiteUrl,
+    customerServiceUrl: defaultCustomerServiceUrl,
+    apiUrls: apiUrls,
+  );
+}
+
+OssConfig buildFallbackOssConfig({
+  required String applicationId,
+  required String name,
+  required String shortName,
+  required String websiteUrl,
+  required String customerServiceUrl,
+  required List<String> apiUrls,
+}) {
+  final config = OssConfig(
+    schemaVersion: 1,
+    ossId: '$applicationId.fallback',
+    brand: OssBrand(name: name, shortName: shortName),
+    apis: [
+      for (final (index, url) in apiUrls.indexed)
+        OssApiEndpoint(
+          id: 'fallback_${index + 1}',
+          baseUrl: url,
+          priority: index + 1,
+        ),
+    ],
+    customerService: OssCustomerService(type: 'web', url: customerServiceUrl),
+    offline: const OssOfflinePolicy(enabled: true, maxDays: 7),
+    clientUpdate: const OssClientUpdate(
+      latestVersion: '',
+      minimumVersion: '',
+      updateUrl: '',
+      releaseNotes: '',
+    ),
+    network: const OssNetworkPolicy(
+      ossTimeoutSeconds: 8,
+      apiTimeoutSeconds: 10,
+      apiRetryCount: 1,
+    ),
+    websiteUrl: websiteUrl,
+  );
+  config.validate(requireApi: true);
+  return config;
 }

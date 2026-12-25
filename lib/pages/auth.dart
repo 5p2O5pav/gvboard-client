@@ -396,7 +396,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     final login = _mode == _AuthMode.login;
     final register = _mode == _AuthMode.register;
     final title = _modeLabel(_mode);
-    final website = widget.state.oss?.officialWebsite ?? '';
+    final website = widget.state.oss?.siteUrl ?? defaultWebsiteUrl;
     final header = _headerText;
     final attention = _noConfig || _networkError;
     return Scaffold(

@@ -7,6 +7,7 @@
 
 #include <window/window_plugin.h>
 
+#include "branding_config.h"
 #include "flutter/generated_plugin_registrant.h"
 
 struct _MyApplication {
@@ -46,11 +47,11 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "GVBoard");
+    gtk_header_bar_set_title(header_bar, CLIENT_DISPLAY_NAME);
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "GVBoard");
+    gtk_window_set_title(window, CLIENT_DISPLAY_NAME);
   }
 
   gtk_window_set_default_size(window, 680, 580);
@@ -61,7 +62,7 @@ static void my_application_activate(GApplication* application) {
   if (executable != nullptr) {
     g_autofree gchar* directory = g_path_get_dirname(executable);
     g_autofree gchar* path = g_build_filename(
-        directory, "data", "flutter_assets", "assets", "images", "icon.png",
+        directory, "data", "flutter_assets", "branding", "app_icon.png",
         nullptr);
     g_autoptr(GdkPixbuf) icon =
         gdk_pixbuf_new_from_file_at_size(path, 256, 256, nullptr);
