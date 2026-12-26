@@ -37,8 +37,6 @@ const dedicatedClientBuild = bool.fromEnvironment(
 );
 const gvboardOssKey = String.fromEnvironment('GVBOARD_OSS_KEY');
 
-const disclaimerVersion = 1;
-
 String _randomPipeId() {
   final random = Random.secure();
   return List.generate(

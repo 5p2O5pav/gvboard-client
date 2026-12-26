@@ -181,20 +181,6 @@ void main() {
       expect(container.read(currentPageLabelProvider), PageLabel.dashboard);
     });
 
-    test('toPage changes page', () {
-      container
-          .read(currentPageLabelProvider.notifier)
-          .toPage(PageLabel.proxies);
-      expect(container.read(currentPageLabelProvider), PageLabel.proxies);
-    });
-
-    test('toProfiles changes page', () {
-      container.read(currentPageLabelProvider.notifier).toProfiles();
-      expect(container.read(currentPageLabelProvider), PageLabel.profiles);
-    });
-  });
-
-  group('SortNum provider', () {
     test('default is 0', () {
       expect(container.read(sortNumProvider), 0);
     });

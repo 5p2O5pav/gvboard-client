@@ -140,7 +140,7 @@ void main() {
       tester,
     ) async {
       await pumpHost(tester);
-      const tag = LoadingTag.backup_restore;
+      const tag = LoadingTag.profiles;
       bool? loadingDuringRun;
 
       final result = await globalState.loadingRun<int>(() async {
@@ -163,7 +163,7 @@ void main() {
 
     testWidgets('clears the loading flag when the work throws', (tester) async {
       await pumpHost(tester);
-      const tag = LoadingTag.backup_restore;
+      const tag = LoadingTag.profiles;
 
       final result = await globalState.loadingRun<int>(
         () async => throw StateError('failed'),

@@ -2,10 +2,6 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-/// The one button that carries its label on an enclosing [Tooltip] instead of
-/// its own `tooltip:`. Nesting a second tooltip inside would fight it.
-const _wrappedInTooltip = 'lib/views/dashboard/widgets/core_status_button.dart';
-
 final _iconButton = RegExp(
   r'\bIconButton(?:\.(?:filled|filledTonal|outlined))?\(',
 );
@@ -43,8 +39,6 @@ void main() {
 
     for (final file in _dartFilesIn('lib')) {
       final source = file.readAsStringSync();
-      if (file.path == _wrappedInTooltip) continue;
-
       for (final match in _iconButton.allMatches(source)) {
         final arguments = _arguments(source, match.end);
         if (RegExp(r'\btooltip\s*:').hasMatch(arguments)) continue;
@@ -61,18 +55,5 @@ void main() {
     }
 
     expect(unlabelled, isEmpty, reason: unlabelled.join('\n'));
-  });
-
-  test('the exempted button still gets its label from an enclosing Tooltip', () {
-    final source = File(_wrappedInTooltip).readAsStringSync();
-
-    expect(
-      source,
-      contains('Tooltip('),
-      reason:
-          '$_wrappedInTooltip is exempted from the tooltip rule because an '
-          'enclosing Tooltip labels it. That wrapper is gone; either restore it '
-          'or give the button its own tooltip and drop the exemption.',
-    );
   });
 }

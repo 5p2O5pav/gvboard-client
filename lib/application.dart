@@ -5,7 +5,6 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:gvboard/account/account.dart';
 import 'package:gvboard/gvboard/gvboard.dart';
 import 'package:gvboard/common/common.dart';
-import 'package:gvboard/common/window.dart';
 import 'package:gvboard/bootstrap.dart';
 import 'package:gvboard/common/system_dns.dart';
 import 'package:gvboard/enum/enum.dart';
@@ -88,7 +87,6 @@ class ApplicationState extends ConsumerState<Application> {
         exit(0);
       }
       _autoUpdateProfilesTask();
-      _initLink();
       if (!safeModeBuild) {
         unawaited(app?.initShortcuts());
       }
@@ -193,36 +191,6 @@ class ApplicationState extends ConsumerState<Application> {
     }
   }
 
-  void _initLink() {
-    linkManager.initAppLinksListen((url) async {
-      if (dedicatedClientBuild) return;
-      unawaited(window?.show());
-      final message = currentAppLocalizations.createProfileFromUrlTip(url);
-      final parts = message.split(url);
-      final res = await dialogs.showMessage(
-        title: currentAppLocalizations.addProfile,
-        message: TextSpan(
-          children: [
-            TextSpan(text: parts.first),
-            TextSpan(
-              text: url,
-              style: TextStyle(
-                color: context.colorScheme.primary,
-                decoration: TextDecoration.underline,
-                decorationColor: context.colorScheme.primary,
-              ),
-            ),
-            if (parts.length > 1) TextSpan(text: parts.last),
-          ],
-        ),
-      );
-      if (res != true) return;
-      unawaited(
-        ref.read(profilesActionProvider.notifier).addProfileFromLink(url),
-      );
-    });
-  }
-
   void _autoUpdateProfilesTask() {
     _autoUpdateProfilesTaskTimer = Timer(const Duration(minutes: 20), () async {
       await ref.read(profilesActionProvider.notifier).autoUpdateProfiles();
@@ -307,7 +275,6 @@ class ApplicationState extends ConsumerState<Application> {
   @override
   void dispose() {
     _accountController?.removeListener(_onGvboardAccountChanged);
-    linkManager.destroy();
     _autoUpdateProfilesTaskTimer?.cancel();
     super.dispose();
   }

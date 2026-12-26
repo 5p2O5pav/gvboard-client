@@ -163,13 +163,6 @@ abstract class CurrentProfileSelectorState with _$CurrentProfileSelectorState {
 }
 
 @freezed
-abstract class DashboardState with _$DashboardState {
-  const factory DashboardState({
-    required List<DashboardWidget> dashboardWidgets,
-  }) = _DashboardState;
-}
-
-@freezed
 abstract class SelectedProxyState with _$SelectedProxyState {
   const factory SelectedProxyState({
     required String proxyName,

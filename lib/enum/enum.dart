@@ -237,8 +237,6 @@ enum FindProcessMode { always, off }
 
 enum InterfaceNameMode { clear, follow, custom }
 
-enum RestoreOption { all, onlyProfiles }
-
 enum ProxiesType { tab, list }
 
 enum ProxiesLayout { loose, standard, tight }
@@ -478,24 +476,6 @@ enum FunctionTag {
   dialerLoopNotifier,
   reloadPackages,
   clearDnsCache,
-}
-
-enum DashboardWidget {
-  currentOutbound,
-  networkSpeed,
-  outboundMode,
-  vpnButton(platforms: [SupportPlatform.Android]),
-  networkTakeover(platforms: desktopPlatforms),
-  serviceStatus,
-  profiles,
-  proxyGroups,
-  connectionStats,
-  intranetIp,
-  memoryInfo;
-
-  final List<SupportPlatform> platforms;
-
-  const DashboardWidget({this.platforms = SupportPlatform.values});
 }
 
 enum DnsQueryInitiator { app, rule, direct, proxy, other }
@@ -865,15 +845,7 @@ enum ScrollPositionCacheKey { proxiesTabList }
 
 enum QueryTag { proxies, access }
 
-enum LoadingTag {
-  profiles,
-  scripts,
-  ruleProviders,
-  iconSets,
-  backup_restore,
-  access,
-  proxies,
-}
+enum LoadingTag { profiles, scripts, ruleProviders, iconSets, access, proxies }
 
 enum CoreStatus { connecting, connected, disconnected }
 

@@ -289,11 +289,6 @@ class CurrentPageLabel extends _$CurrentPageLabel
   void toPage(PageLabel pageLabel) {
     value = pageLabel;
   }
-
-  void toProfiles() {
-    if (dedicatedClientBuild) return;
-    toPage(PageLabel.profiles);
-  }
 }
 
 @Riverpod(keepAlive: true)

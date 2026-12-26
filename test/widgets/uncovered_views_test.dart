@@ -1,25 +1,16 @@
 import 'dart:async';
 
-import 'package:gvboard/common/l10n_labels.dart';
-import 'package:gvboard/enum/enum.dart';
-import 'package:gvboard/features/form/form.dart';
-import 'package:gvboard/l10n/l10n.dart';
 import 'package:gvboard/models/models.dart';
 import 'package:gvboard/pages/editor.dart';
 import 'package:gvboard/providers/providers.dart';
 import 'package:gvboard/state.dart';
 import 'package:gvboard/ui/icons/icons.dart';
-import 'package:gvboard/views/about.dart';
-import 'package:gvboard/views/config/rules.dart';
 import 'package:gvboard/views/config/scripts.dart';
-import 'package:gvboard/views/profiles/extend/standard.dart';
-import 'package:gvboard/views/proxies/proxies.dart';
 import 'package:gvboard/widgets/widgets.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../helpers/context_menu.dart';
@@ -27,7 +18,6 @@ import '../helpers/glyph_finders.dart';
 import '../helpers/test_app.dart';
 import '../helpers/test_profiles.dart';
 import '../plugins/code_forge/support.dart';
-
 
 class _TestScripts extends Scripts {
   _TestScripts(this.initial);
@@ -51,36 +41,6 @@ class _RecordingScriptsAction extends ScriptsAction {
   Future<void> updateScript(Script script) async {
     updated.add(script);
   }
-}
-
-class _TestGlobalRules extends GlobalRules {
-  _TestGlobalRules(this.initial);
-
-  final List<Rule> initial;
-
-  @override
-  Stream<List<Rule>> build() => Stream.value(initial);
-}
-
-class _TestProfileAddedRules extends ProfileRules {
-  _TestProfileAddedRules(this.initial);
-
-  final List<Rule> initial;
-
-  @override
-  Stream<List<Rule>> build(int profileId) => Stream.value(initial);
-
-  @override
-  void order(int oldIndex, int newIndex) {}
-}
-
-class _TestProfileDisabledRuleIds extends ProfileDisabledRuleIds {
-  _TestProfileDisabledRuleIds(this.initial);
-
-  final List<int> initial;
-
-  @override
-  Stream<List<int>> build(int profileId) => Stream.value(initial);
 }
 
 ProviderContainer _containerFor(
@@ -109,147 +69,6 @@ ProviderContainer _containerFor(
 }
 
 void main() {
-  setUpAll(() {
-    // AboutView reads globalState.packageInfo, which only the real app bootstrap
-    // populates.
-    globalState.packageInfo = PackageInfo(
-      appName: 'GVBoard',
-      packageName: 'com.follow.gvboard',
-      version: '0.0.0',
-      buildNumber: '1',
-    );
-  });
-
-  Future<void> openProxiesMenu(WidgetTester tester) async {
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AppBar),
-        matching: find.byGlyph(AppGlyphs.more),
-      ),
-    );
-    await tester.pumpAndSettle();
-  }
-
-  Finder inMenu(Finder finder) =>
-      find.descendant(of: find.byType(CommonPopupMenu), matching: finder);
-
-  testWidgets('the proxies menu picks the style from a sub menu', (
-    tester,
-  ) async {
-    final container = _containerFor(tester);
-
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: const TestApp(child: ProxiesView()),
-      ),
-    );
-    await tester.pump();
-    final l10n = AppLocalizations.current;
-
-    await openProxiesMenu(tester);
-    expect(inMenu(find.text(l10n.iconStyle)), findsOneWidget);
-
-    await tester.tap(inMenu(find.text(l10n.style)));
-    await tester.pumpAndSettle();
-    await tester.tap(inMenu(find.text(ProxiesType.tab.label)));
-    await tester.pumpAndSettle();
-
-    expect(container.read(proxiesStyleSettingProvider).type, ProxiesType.tab);
-    expect(find.byType(CommonPopupMenu), findsNothing);
-
-    await openProxiesMenu(tester);
-    expect(inMenu(find.text(l10n.iconStyle)), findsNothing);
-    expect(
-      tester.getTopLeft(inMenu(find.text(l10n.scrollToSelected))).dy,
-      lessThan(tester.getTopLeft(inMenu(find.byType(Divider)).first).dy),
-    );
-    expect(
-      tester.getTopLeft(inMenu(find.byType(Divider)).first).dy,
-      lessThan(tester.getTopLeft(inMenu(find.text(l10n.style))).dy),
-    );
-    expect(tester.takeException(), null);
-  });
-
-  testWidgets('the proxies menu sorts by delay and hides timed-out proxies', (
-    tester,
-  ) async {
-    final container = _containerFor(tester);
-
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: const TestApp(child: ProxiesView()),
-      ),
-    );
-    await tester.pump();
-    final l10n = AppLocalizations.current;
-
-    await openProxiesMenu(tester);
-    await tester.tap(inMenu(find.text(l10n.sort)));
-    await tester.pumpAndSettle();
-    await tester.tap(inMenu(find.text(l10n.delay)));
-    await tester.pumpAndSettle();
-
-    expect(
-      container.read(proxiesStyleSettingProvider).sortType,
-      ProxiesSortType.delay,
-    );
-
-    await openProxiesMenu(tester);
-    expect(
-      inMenu(
-        find.descendant(
-          of: find.ancestor(
-            of: find.text(l10n.hideTimeoutProxies),
-            matching: find.byType(Row),
-          ),
-          matching: find.byGlyph(AppGlyphs.check),
-        ),
-      ),
-      findsNothing,
-    );
-    await tester.tap(inMenu(find.text(l10n.hideTimeoutProxies)));
-    await tester.pumpAndSettle();
-
-    expect(
-      container.read(proxiesStyleSettingProvider).hideTimeoutProxies,
-      isTrue,
-    );
-    expect(find.byType(CommonPopupMenu), findsNothing);
-  });
-
-  testWidgets('about view renders version and link sections', (tester) async {
-    final container = _containerFor(tester);
-
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: const TestApp(child: AboutView()),
-      ),
-    );
-    await tester.pump();
-
-    expect(find.byType(AboutView), findsOneWidget);
-    final hero = find.byWidgetPredicate(
-      (widget) => widget.runtimeType.toString() == '_AboutHero',
-    );
-    expect(
-      tester.getRect(hero).top,
-      tester.getRect(find.byType(AppBar)).bottom + 12,
-    );
-    expect(tester.takeException(), null);
-
-    final scrollables = find.byType(Scrollable);
-    if (scrollables.evaluate().isNotEmpty) {
-      for (var index = 0; index < 4; index++) {
-        await tester.drag(scrollables.first, const Offset(0, -400));
-        await tester.pump();
-      }
-    }
-    expect(tester.takeException(), null);
-  });
-
   testWidgets('scripts view lists scripts and offers the add menu', (
     tester,
   ) async {
@@ -451,181 +270,6 @@ void main() {
 
     expect(find.byType(ScriptsView), findsOneWidget);
     expect(find.text('Script 0'), findsNothing);
-    expect(tester.takeException(), null);
-  });
-
-  testWidgets('standard extension renders added rules and selection state', (
-    tester,
-  ) async {
-    final profile = Profile.normal();
-    final addedRules = List.generate(
-      6,
-      (index) => Rule(
-        id: 300 + index,
-        content: 'added$index.com',
-        ruleTarget: 'DIRECT',
-        order: index.toString(),
-      ),
-    );
-    final globalRules = List.generate(
-      3,
-      (index) => Rule(
-        id: 400 + index,
-        content: 'global$index.com',
-        ruleTarget: 'DIRECT',
-        order: index.toString(),
-      ),
-    );
-    final container = _containerFor(
-      tester,
-      profiles: [profile],
-      overrides: [
-        currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
-        profileRulesProvider.overrideWith2(
-          (_) => _TestProfileAddedRules(addedRules),
-        ),
-        globalRulesProvider.overrideWith(() => _TestGlobalRules(globalRules)),
-        profileDisabledRuleIdsProvider.overrideWith2(
-          (_) => _TestProfileDisabledRuleIds(const []),
-        ),
-        clashConfigProvider(
-          profile.id,
-        ).overrideWithValue(const AsyncData(ClashConfig())),
-      ],
-    );
-
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: TestApp(
-          child: ProfileIdProvider(
-            profileId: profile.id,
-            child: const Scaffold(
-              body: CustomScrollView(slivers: [StandardContent()]),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-
-    expect(find.byType(StandardContent), findsOneWidget);
-    expect(find.text('added0.com'), findsOneWidget);
-    expect(tester.takeException(), null);
-
-    final scrollables = find.byType(Scrollable);
-    if (scrollables.evaluate().isNotEmpty) {
-      for (var index = 0; index < 4; index++) {
-        await tester.drag(scrollables.first, const Offset(0, -400));
-        await tester.pump();
-      }
-    }
-    expect(tester.takeException(), null);
-  });
-
-  testWidgets('standard extension picks a MATCH-TARGET from the profile', (
-    tester,
-  ) async {
-    final profile = Profile.normal();
-    final container = _containerFor(
-      tester,
-      profiles: [profile],
-      overrides: [
-        currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
-        profileRulesProvider.overrideWith2(
-          (_) => _TestProfileAddedRules(const []),
-        ),
-        globalRulesProvider.overrideWith(() => _TestGlobalRules(const [])),
-        profileDisabledRuleIdsProvider.overrideWith2(
-          (_) => _TestProfileDisabledRuleIds(const []),
-        ),
-        clashConfigProvider(profile.id).overrideWithValue(
-          const AsyncData(
-            ClashConfig(
-              proxies: [Proxy(name: 'HK', type: 'ss')],
-              proxyGroups: [
-                ProxyGroup(id: 1, name: 'Proxy', type: GroupType.Selector),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: TestApp(
-          child: ProfileIdProvider(
-            profileId: profile.id,
-            child: const Scaffold(
-              body: CustomScrollView(slivers: [StandardContent()]),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-    final l10n = AppLocalizations.current;
-    expect(find.text(l10n.followProfile), findsOneWidget);
-
-    await tester.tap(find.text(l10n.matchTarget));
-    await tester.pumpAndSettle();
-    expect(find.byType(SelectionSheet<String>), findsOneWidget);
-    expect(find.text('Proxy'), findsOneWidget);
-
-    await tester.tap(find.text('HK'));
-    await tester.pumpAndSettle();
-    expect(find.byType(SelectionSheet<String>), findsNothing);
-    expect(container.read(profilesProvider).first.matchTarget, 'HK');
-    expect(find.text('HK'), findsOneWidget);
-    expect(tester.takeException(), null);
-  });
-
-  testWidgets('the global added rules page opens where they are added in a '
-      'sheet over itself', (tester) async {
-    final profile = Profile.normal();
-    final container = _containerFor(
-      tester,
-      profiles: [profile],
-      overrides: [
-        currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
-        profileRulesProvider.overrideWith2(
-          (_) => _TestProfileAddedRules(const []),
-        ),
-        globalRulesProvider.overrideWith(() => _TestGlobalRules(const [])),
-        profileDisabledRuleIdsProvider.overrideWith2(
-          (_) => _TestProfileDisabledRuleIds(const []),
-        ),
-        clashConfigProvider(
-          profile.id,
-        ).overrideWithValue(const AsyncData(ClashConfig())),
-      ],
-    );
-
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: TestApp(
-          child: ProfileIdProvider(
-            profileId: profile.id,
-            child: const Scaffold(
-              body: CustomScrollView(slivers: [StandardContent()]),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-    final l10n = AppLocalizations.current;
-
-    await tester.tap(find.text(l10n.controlGlobalAddedRules));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.goToConfigureAddedRules));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(AddedRulesView), findsOneWidget);
-    expect(find.text(l10n.editGlobalRules), findsOneWidget);
     expect(tester.takeException(), null);
   });
 }

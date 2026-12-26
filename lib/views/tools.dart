@@ -5,7 +5,6 @@ import 'package:gvboard/models/models.dart';
 import 'package:gvboard/providers/providers.dart';
 import 'package:gvboard/ui/icons/icons.dart';
 import 'package:gvboard/views/access.dart';
-import 'package:gvboard/views/backup_and_restore.dart';
 import 'package:gvboard/views/config/general.dart';
 import 'package:gvboard/views/hotkey.dart';
 import 'package:gvboard/widgets/widgets.dart';
@@ -40,7 +39,6 @@ class _ToolViewState extends ConsumerState<ToolsView> {
       items: [
         const _LocaleItem(),
         const _ThemeItem(),
-        if (!dedicatedClientBuild) const _BackupItem(),
         if (system.isDesktop) const _HotkeyItem(),
         if (system.isAndroid) const _AccessItem(),
         const _AdvancedConfigItem(),
@@ -128,19 +126,6 @@ class _ThemeItem extends StatelessWidget {
       leading: const GlyphIcon(AppGlyphs.paintbrush),
       title: Text(context.appLocalizations.theme),
       widget: const ThemeView(),
-    );
-  }
-}
-
-class _BackupItem extends StatelessWidget {
-  const _BackupItem();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListItem.open(
-      leading: const GlyphIcon(AppGlyphs.cloudSync),
-      title: Text(context.appLocalizations.backupAndRestore),
-      widget: const BackupAndRestore(),
     );
   }
 }

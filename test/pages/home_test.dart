@@ -4,7 +4,6 @@ import 'package:gvboard/enum/enum.dart';
 import 'package:gvboard/l10n/l10n.dart';
 import 'package:gvboard/manager/app_manager.dart';
 import 'package:gvboard/manager/theme_manager.dart';
-import 'package:gvboard/manager/window_manager.dart';
 import 'package:gvboard/models/models.dart';
 import 'package:gvboard/pages/home.dart';
 import 'package:gvboard/providers/providers.dart';
@@ -406,49 +405,6 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.byType(ToolsView), findsOneWidget);
       expect(container.read(currentPageLabelProvider), PageLabel.tools);
-    },
-  );
-
-  testWidgets(
-    'profile trailing controls stay valid while a maximized window restores',
-    (tester) async {
-      tester.view.physicalSize = const Size(1440, 900);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      final profile = Profile.normal();
-      final container = ProviderContainer(
-        overrides: [
-          profilesProvider.overrideWith(() => _HomeTestProfiles([profile])),
-          currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
-          versionProvider.overrideWithBuild((_, _) => 15),
-        ],
-      );
-      addTearDown(container.dispose);
-      globalState.container = container;
-      container
-          .read(currentPageLabelProvider.notifier)
-          .toPage(PageLabel.profiles);
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: const TestApp(
-            includeNavigatorKey: false,
-            child: ThemeManager(
-              child: WindowHeaderContainer(child: HomePage()),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
-      expect(tester.takeException(), isNull);
-
-      tester.view.physicalSize = const Size(380, 900);
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(tester.takeException(), isNull);
     },
   );
 
@@ -1524,15 +1480,6 @@ class _NavigationItems extends Notifier<List<NavigationItem>> {
   List<NavigationItem> build() => const [];
 
   void set(List<NavigationItem> items) => state = items;
-}
-
-class _HomeTestProfiles extends Profiles {
-  final List<Profile> initial;
-
-  _HomeTestProfiles(this.initial);
-
-  @override
-  List<Profile> build() => initial;
 }
 
 class _InitRecorder extends StatefulWidget {

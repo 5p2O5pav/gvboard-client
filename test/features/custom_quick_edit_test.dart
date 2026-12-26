@@ -7,13 +7,11 @@ import 'package:gvboard/models/models.dart' hide FileInfo;
 import 'package:gvboard/pages/editor.dart';
 import 'package:gvboard/providers/action.dart';
 import 'package:gvboard/providers/app.dart';
-import 'package:gvboard/providers/config.dart';
 import 'package:gvboard/providers/core.dart';
 import 'package:gvboard/providers/database.dart';
 import 'package:gvboard/providers/state.dart';
 import 'package:gvboard/state.dart';
 import 'package:gvboard/views/profiles/custom/custom_proxies.dart';
-import 'package:gvboard/views/profiles/custom/rules.dart';
 import 'package:gvboard/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,20 +19,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../helpers/test_app.dart';
-import '../helpers/test_profiles.dart';
-
-class _RecordingRules extends ProfileRules {
-  final List<Rule> initial;
-  final replaced = <List<Rule>>[];
-
-  _RecordingRules(this.initial);
-
-  @override
-  Stream<List<Rule>> build(int profileId) => Stream.value(initial);
-
-  @override
-  void setAll(List<Rule> rules) => replaced.add(rules);
-}
 
 class _RecordingCustomProxies extends CustomProxies {
   final List<CustomProxy> initial;
@@ -106,138 +90,6 @@ void main() {
   setUpAll(() {
     registerFallbackValue(<Map<String, dynamic>>[]);
     registerFallbackValue(<String>[]);
-  });
-
-  group('rule list', () {
-    Future<_RecordingRules> pumpRules(WidgetTester tester) async {
-      _setViewport(tester);
-      final profile = Profile.custom();
-      final notifier = _RecordingRules([
-        Rule.parse('DOMAIN,a.com,DIRECT', id: 1).copyWith(order: '1'),
-        Rule.parse('MATCH,DIRECT', id: 2).copyWith(order: '2'),
-      ]);
-      final container = ProviderContainer(
-        overrides: [
-          profilesProvider.overrideWith(() => TestProfiles([profile])),
-          currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
-          profileRulesProvider.overrideWith2((_) => notifier),
-          customProfileDataProvider(
-            profile.id,
-          ).overrideWithValue(const CustomProfileData(ruleTargets: {'DIRECT'})),
-        ],
-      );
-      addTearDown(container.dispose);
-      globalState.container = container;
-      container
-          .read(viewSizeProvider.notifier)
-          .update((_) => const Size(1400, 1000));
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: TestApp(child: CustomRulesView(profile.id)),
-        ),
-      );
-      await tester.pump();
-      return notifier;
-    }
-
-    testWidgets('opens every rule as a YAML list and applies it on exit', (
-      tester,
-    ) async {
-      final notifier = await pumpRules(tester);
-      final (:editor, :context) = await _openListEditor(tester);
-
-      expect(editor.content, '- DOMAIN,a.com,DIRECT\n- MATCH,DIRECT\n');
-
-      final popped = await editor.onPop!(
-        context,
-        editor.title,
-        EditorContent.text('- DOMAIN,b.com,DIRECT\n${editor.content}'),
-      );
-
-      expect(popped, isTrue);
-      final rules = notifier.replaced.single;
-      expect(rules.map((rule) => rule.rawValue), [
-        'DOMAIN,b.com,DIRECT',
-        'DOMAIN,a.com,DIRECT',
-        'MATCH,DIRECT',
-      ]);
-      expect(rules.skip(1).map((rule) => rule.id), [1, 2]);
-    });
-
-    testWidgets('drops the SUB-RULE lines', (tester) async {
-      final notifier = await pumpRules(tester);
-      final (:editor, :context) = await _openListEditor(tester);
-
-      final popped = await editor.onPop!(
-        context,
-        editor.title,
-        EditorContent.text(
-          '- SUB-RULE,(NETWORK,tcp),streaming\n${editor.content}',
-        ),
-      );
-
-      expect(popped, isTrue);
-      expect(notifier.replaced.single.map((rule) => rule.rawValue), [
-        'DOMAIN,a.com,DIRECT',
-        'MATCH,DIRECT',
-      ]);
-    });
-
-    testWidgets('names the line of a rule the form would refuse', (
-      tester,
-    ) async {
-      final notifier = await pumpRules(tester);
-      final (:editor, :context) = await _openListEditor(tester);
-
-      final popped = editor.onPop!(
-        context,
-        editor.title,
-        const EditorContent.text('- MATCH,DIRECT\n- DST-PORT,http,DIRECT\n'),
-      );
-      await tester.pump();
-      await tester.pump();
-
-      expect(
-        find.textContaining(
-          currentAppLocalizations.lineIssueTip(
-            2,
-            currentAppLocalizations.invalidRangeContent,
-          ),
-        ),
-        findsOneWidget,
-      );
-      await tester.tap(find.text(currentAppLocalizations.cancel));
-      await tester.pump();
-      expect(await popped, isFalse);
-      expect(notifier.replaced, isEmpty);
-    });
-
-    testWidgets('a single rule has no quick edit of its own', (tester) async {
-      await pumpRules(tester);
-      await tester.tap(find.byType(RuleItem).first);
-      await tester.pumpAndSettle();
-
-      final form = find.byType(NestedFormSheet<Rule>);
-      expect(
-        find.descendant(
-          of: form,
-          matching: find.widgetWithText(
-            TextButton,
-            currentAppLocalizations.save,
-          ),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: form,
-          matching: find.byTooltip(currentAppLocalizations.quickEdit),
-        ),
-        findsNothing,
-      );
-    });
   });
 
   group('custom proxies', () {

@@ -1,14 +1,8 @@
 import 'package:gvboard/features/form/form.dart';
-import 'package:gvboard/enum/enum.dart';
-import 'package:gvboard/models/models.dart';
-import 'package:gvboard/providers/action.dart';
 import 'package:gvboard/providers/app.dart';
 import 'package:gvboard/providers/config.dart';
 import 'package:gvboard/providers/database.dart';
-import 'package:gvboard/providers/state.dart';
 import 'package:gvboard/state.dart';
-import 'package:gvboard/ui/paged_sheet.dart';
-import 'package:gvboard/ui/popup.dart';
 import 'package:gvboard/views/config/advanced.dart';
 import 'package:gvboard/views/config/custom_resources.dart';
 import 'package:gvboard/views/config/dns.dart';
@@ -23,11 +17,6 @@ import 'package:gvboard/views/config/rules.dart';
 import 'package:gvboard/views/config/scripts.dart';
 import 'package:gvboard/views/config/user_agents.dart';
 import 'package:gvboard/views/hotkey.dart';
-import 'package:gvboard/views/profiles/custom/custom.dart';
-import 'package:gvboard/views/profiles/custom/custom_proxies.dart';
-import 'package:gvboard/views/profiles/custom/rules.dart';
-import 'package:gvboard/views/proxies/list.dart';
-import 'package:gvboard/views/proxies/tab.dart';
 import 'package:gvboard/views/theme.dart';
 import 'package:gvboard/views/views.dart';
 import 'package:material_ui/material_ui.dart';
@@ -46,8 +35,6 @@ Finder _portField(String label) => find.descendant(
 void main() {
   final cases = <String, Widget>{
     'dashboard': const DashboardView(),
-    'proxies': const ProxiesView(),
-    'profiles': const ProfilesView(),
     'requests': const RequestsView(),
     'dns queries': const DnsQueriesView(),
     'resources': const ResourcesView(),
@@ -63,7 +50,6 @@ void main() {
     'custom profile resources': const CustomResourcesView(),
     'on demand config': const OnDemandView(),
     'theme': const ThemeView(),
-    'backup and restore': const BackupAndRestore(),
     'hotkeys': const HotKeyView(),
     'access control': const AccessView(),
     'added rules': const AddedRulesView(),
@@ -118,7 +104,6 @@ void main() {
 
   final toolDestinations = <String, Type>{
     'Theme': ThemeView,
-    'Backup and restore': BackupAndRestore,
     'General': GeneralView,
     'Advanced configuration': AdvancedConfigView,
     'Custom profile resources': CustomResourcesView,
@@ -242,279 +227,4 @@ void main() {
     expect(_portField('SOCKS port'), findsOneWidget);
     expect(find.text('SOCKS port cannot be empty'), findsOneWidget);
   });
-
-  testWidgets('proxies renders populated tab and list layouts', (tester) async {
-    tester.view.physicalSize = const Size(1400, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    final profile = Profile.normal().copyWith(
-      currentGroupName: 'Selector',
-      selectedMap: {'Selector': 'Proxy 1'},
-      unfoldSet: {'Selector'},
-    );
-    final proxies = List.generate(
-      24,
-      (index) => Proxy(name: 'Proxy $index', type: 'Direct'),
-    );
-    final group = Group(
-      name: 'Selector',
-      type: GroupType.Selector,
-      hidden: false,
-      now: 'Proxy 1',
-      all: proxies,
-    );
-    final container = ProviderContainer(
-      overrides: [
-        profilesProvider.overrideWith(() => TestProfiles([profile])),
-        currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
-        currentGroupsStateProvider.overrideWithValue(
-          GroupsState(value: [group]),
-        ),
-        groupsProvider.overrideWithValue([group]),
-      ],
-    );
-    addTearDown(container.dispose);
-    globalState.container = container;
-    container
-        .read(viewSizeProvider.notifier)
-        .update((_) => const Size(1400, 1000));
-    container.listen(proxiesStyleSettingProvider, (_, _) {});
-    container
-        .read(proxiesStyleSettingProvider.notifier)
-        .update((state) => state.copyWith(type: ProxiesType.tab));
-
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: const TestApp(child: ProxiesView()),
-      ),
-    );
-    await tester.pump();
-
-    expect(container.read(proxiesTabStateProvider).groups, [group]);
-    expect(find.byType(ProxiesTabView), findsOneWidget);
-    expect(find.byType(ProxyGroupView), findsOneWidget);
-
-    container
-        .read(proxiesStyleSettingProvider.notifier)
-        .update((state) => state.copyWith(type: ProxiesType.list));
-    await tester.pump();
-    expect(find.byType(ProxiesListView), findsOneWidget);
-
-    final scrollables = find.byType(Scrollable);
-    for (var index = 0; index < 8; index++) {
-      await tester.drag(
-        scrollables.last,
-        const Offset(0, -700),
-        warnIfMissed: false,
-      );
-      await tester.pump();
-    }
-    expect(tester.takeException(), null);
-  });
-
-  testWidgets('custom profile editors render populated data', (tester) async {
-    tester.view.physicalSize = const Size(1400, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    final profile = Profile.custom();
-    final proxyGroups = List.generate(
-      8,
-      (index) => ProxyGroup(
-        id: 100 + index,
-        profileId: profile.id,
-        name: 'Group $index',
-        type: GroupType.Selector,
-        proxies: const ['DIRECT'],
-      ),
-    );
-    final rules = List.generate(
-      12,
-      (index) => Rule(
-        id: 200 + index,
-        content: 'example$index.com',
-        ruleTarget: 'DIRECT',
-        order: index.toString(),
-      ),
-    );
-    final customProxies = List.generate(
-      6,
-      (index) => CustomProxy(
-        id: 300 + index,
-        definition: {
-          'name': 'Node $index',
-          'type': 'socks5',
-          'server': '127.0.0.1',
-          'port': 1080 + index,
-        },
-      ),
-    );
-    final container = ProviderContainer(
-      overrides: [
-        profilesProvider.overrideWith(() => TestProfiles([profile])),
-        currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
-        profileRulesProvider.overrideWith2((_) => _TestProfileRules(rules)),
-        proxyGroupsProvider.overrideWith2((_) => _TestProxyGroups(proxyGroups)),
-        customProxiesProvider.overrideWith(
-          () => _TestCustomProxies(customProxies),
-        ),
-        customProxyCoreErrorsProvider.overrideWith(
-          (_) async => {customProxies.first.id: 'unsupport proxy type: nope'},
-        ),
-        proxyGroupProvider.overrideWithBuild((_, _) => proxyGroups.first),
-        setupActionProvider.overrideWith(_IdleSetupAction.new),
-        proxyDialersProvider.overrideWith2((_) => _TestProxyDialers()),
-        for (final kind in ProviderKind.values)
-          appProviderNamesProvider(kind).overrideWithValue(const {}),
-        customProfileDataProvider(profile.id).overrideWithValue(
-          CustomProfileData(
-            proxyGroups: proxyGroups,
-            proxyProviders: const {'provider'},
-            ruleTargets: {
-              ...RuleTarget.baseTargets,
-              ...proxyGroups.map((group) => group.name),
-            },
-          ),
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
-    globalState.container = container;
-    container
-        .read(viewSizeProvider.notifier)
-        .update((_) => const Size(1400, 1000));
-
-    final views = <Widget>[
-      const CustomProxiesView(),
-      CustomRulesView(profile.id),
-      CustomProfileView(profileId: profile.id),
-    ];
-
-    for (final view in views) {
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: TestApp(child: view),
-        ),
-      );
-      await tester.pump();
-      expect(find.byWidget(view), findsOneWidget);
-      expect(tester.takeException(), null);
-
-      if (view is CustomProxiesView) {
-        await tester.pump();
-        expect(find.text('Node 5'), findsOneWidget);
-        expect(find.text('socks5'), findsWidgets);
-        expect(find.byType(CustomIssueButton), findsOneWidget);
-      }
-
-      if (view is CustomRulesView) {
-        final list = tester.widget<ReorderableListView>(
-          find.byType(ReorderableListView),
-        );
-        list.onReorderItem!(0, 1);
-        await tester.pump();
-
-        await tester.tap(find.byType(Checkbox).first);
-        await tester.pump();
-        for (var i = 0; i < 2; i++) {
-          await tester.tap(find.byTooltip('Select all'));
-          await tester.pumpAndSettle();
-        }
-        expect(find.byTooltip('Add'), findsOneWidget);
-
-        container
-            .read(viewSizeProvider.notifier)
-            .update((_) => const Size(500, 1000));
-        await tester.tap(find.byTooltip('Add'));
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find.descendant(
-            of: find.byType(CommonPopupMenu),
-            matching: find.text('Add'),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(find.byType(PagedSheet), findsOneWidget);
-        globalState.navigatorKey.currentState!.pop();
-        await tester.pumpAndSettle();
-        container
-            .read(viewSizeProvider.notifier)
-            .update((_) => const Size(1400, 1000));
-      }
-
-      if (view is CustomProfileView) {
-        await tester.pumpAndSettle();
-        final list = tester.widget<SliverReorderableList>(
-          find.byType(SliverReorderableList),
-        );
-        list.onReorderItem!(0, 1);
-        await tester.pump();
-
-        container
-            .read(viewSizeProvider.notifier)
-            .update((_) => const Size(500, 1000));
-        await tester.tap(find.byTooltip('Add'));
-        await tester.pumpAndSettle();
-        expect(find.byType(PagedSheet), findsOneWidget);
-        globalState.navigatorKey.currentState!.pop();
-        await tester.pumpAndSettle();
-        container
-            .read(viewSizeProvider.notifier)
-            .update((_) => const Size(1400, 1000));
-      }
-    }
-
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-}
-
-class _IdleSetupAction extends SetupAction {
-  @override
-  void autoApplyProfile() {}
-}
-
-class _TestProxyDialers extends ProxyDialers {
-  @override
-  Stream<Map<int, String>> build(int profileId) => Stream.value(const {});
-}
-
-class _TestProfileRules extends ProfileRules {
-  final List<Rule> initial;
-
-  _TestProfileRules(this.initial);
-
-  @override
-  Stream<List<Rule>> build(int profileId) => Stream.value(initial);
-
-  @override
-  void order(int oldIndex, int newIndex) {}
-}
-
-class _TestCustomProxies extends CustomProxies {
-  final List<CustomProxy> initial;
-
-  _TestCustomProxies(this.initial);
-
-  @override
-  Stream<List<CustomProxy>> build() => Stream.value(initial);
-
-  @override
-  void order(int oldIndex, int newIndex) {}
-}
-
-class _TestProxyGroups extends ProxyGroups {
-  final List<ProxyGroup> initial;
-
-  _TestProxyGroups(this.initial);
-
-  @override
-  Stream<List<ProxyGroup>> build(int profileId) => Stream.value(initial);
-
-  @override
-  void order(int oldIndex, int newIndex) {}
 }

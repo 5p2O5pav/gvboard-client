@@ -1,5 +1,4 @@
 import 'package:gvboard/common/app_ports.dart';
-import 'package:gvboard/common/constant.dart';
 import 'package:gvboard/enum/enum.dart';
 import 'package:gvboard/models/models.dart';
 import 'package:gvboard/ui/icons/app_glyphs.dart';
@@ -10,25 +9,13 @@ class Navigation implements NavigationPort {
   static Navigation? _instance;
 
   @override
-  List<NavigationItem> getItems({
-    bool openLogs = false,
-    bool hasProxies = false,
-  }) {
-    final items = <NavigationItem>[
+  List<NavigationItem> getItems({bool openLogs = false}) {
+    return <NavigationItem>[
       NavigationItem(
         glyph: AppGlyphs.dashboard,
         label: PageLabel.dashboard,
         builder: (_) =>
             const DashboardView(key: GlobalObjectKey(PageLabel.dashboard)),
-      ),
-      NavigationItem(
-        glyph: AppGlyphs.proxies,
-        label: PageLabel.proxies,
-        builder: (_) =>
-            const ProxiesView(key: GlobalObjectKey(PageLabel.proxies)),
-        modes: hasProxies
-            ? [NavigationItemMode.mobile, NavigationItemMode.desktop]
-            : [],
       ),
       NavigationItem(
         glyph: AppGlyphs.resources,
@@ -40,12 +27,6 @@ class Navigation implements NavigationPort {
         label: PageLabel.account,
         builder: (_) =>
             const AccountView(key: GlobalObjectKey(PageLabel.account)),
-      ),
-      NavigationItem(
-        glyph: AppGlyphs.profiles,
-        label: PageLabel.profiles,
-        builder: (_) =>
-            const ProfilesView(key: GlobalObjectKey(PageLabel.profiles)),
       ),
       NavigationItem(
         glyph: AppGlyphs.requests,
@@ -90,13 +71,6 @@ class Navigation implements NavigationPort {
         modes: [NavigationItemMode.desktop, NavigationItemMode.mobile],
       ),
     ];
-    if (dedicatedClientBuild) {
-      items.removeWhere(
-        (item) =>
-            item.label == PageLabel.profiles || item.label == PageLabel.proxies,
-      );
-    }
-    return items;
   }
 
   Navigation._internal();

@@ -2,11 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:gvboard/l10n/intl/messages_en.dart' as messages_en;
-import 'package:gvboard/l10n/intl/messages_es.dart' as messages_es;
-import 'package:gvboard/l10n/intl/messages_fr.dart' as messages_fr;
-import 'package:gvboard/l10n/intl/messages_ja.dart' as messages_ja;
-import 'package:gvboard/l10n/intl/messages_ko.dart' as messages_ko;
-import 'package:gvboard/l10n/intl/messages_ru.dart' as messages_ru;
 import 'package:gvboard/l10n/intl/messages_zh_CN.dart' as messages_zh_cn;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/message_lookup_by_library.dart';
@@ -14,11 +9,6 @@ import 'package:intl/message_lookup_by_library.dart';
 void main() {
   final lookups = <String, MessageLookupByLibrary>{
     'en': messages_en.messages,
-    'es': messages_es.messages,
-    'fr': messages_fr.messages,
-    'ja': messages_ja.messages,
-    'ko': messages_ko.messages,
-    'ru': messages_ru.messages,
     'zh_CN': messages_zh_cn.messages,
   };
 

@@ -92,7 +92,8 @@ void main() {
           .value
           .map((group) => group.name),
       isEmpty,
-      reason: 'rule mode routes through the profile groups; the built-in '
+      reason:
+          'rule mode routes through the profile groups; the built-in '
           'GLOBAL group belongs to global mode alone',
     );
   });
@@ -371,7 +372,7 @@ void main() {
     final mobile = container.read(currentNavigationItemsStateProvider).value;
     expect(
       mobile.map((item) => item.label),
-      containsAll([PageLabel.dashboard, PageLabel.profiles, PageLabel.tools]),
+      containsAll([PageLabel.dashboard, PageLabel.store, PageLabel.tools]),
     );
     expect(
       mobile.map((item) => item.label),
@@ -410,9 +411,6 @@ void main() {
     final profiles = container.read(profilesStateProvider);
     expect(profiles.profiles.single.label, 'Primary');
     expect(profiles.currentProfileId, profile.id);
-
-    final dashboard = container.read(dashboardStateProvider);
-    expect(dashboard.dashboardWidgets, isNotEmpty);
   });
 
   test(
