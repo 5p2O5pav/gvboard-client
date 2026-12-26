@@ -463,4 +463,31 @@ void main() {
       );
     });
   });
+
+  group('delay display policy', () {
+    test('classifies direct TCP and UDP fallback node types', () {
+      expect(usesDirectTcpDelay('ss'), isTrue);
+      expect(usesDirectTcpDelay('Shadowsocks'), isTrue);
+      expect(usesDirectTcpDelay('Trojan'), isTrue);
+      expect(usesDirectTcpDelay('hysteria2'), isFalse);
+      expect(usesDirectTcpDelay('TUIC'), isFalse);
+      expect(usesDirectTcpDelay('future-udp-protocol'), isFalse);
+    });
+
+    test('discounts successful UDP URL delays by 30 percent', () {
+      expect(udpAdjustedDelay(200), 140);
+      expect(udpAdjustedDelay(1), 1);
+      expect(udpAdjustedDelay(0), 0);
+      expect(udpAdjustedDelay(-1), -1);
+      expect(udpAdjustedDelay(-2), -2);
+      expect(udpAdjustedDelay(null), isNull);
+    });
+
+    test('recognises subscription info node names', () {
+      expect(isDedicatedInfoProxy('剩余流量：100 GB'), isTrue);
+      expect(isDedicatedInfoProxy('距离下次重置剩余：12 天'), isTrue);
+      expect(isDedicatedInfoProxy('套餐到期：2027-01-01'), isTrue);
+      expect(isDedicatedInfoProxy('香港 01 · IPLC'), isFalse);
+    });
+  });
 }

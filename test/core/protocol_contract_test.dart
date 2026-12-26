@@ -43,6 +43,7 @@ class _RecordingCoreHandler extends CoreHandlerInterface {
         'url': 'https://example.com',
         'value': 42,
       },
+      CoreMethod.asyncTestTcpDelay => {'name': 'HK-01', 'url': '', 'value': 18},
       CoreMethod.probe => {
         'status-code': 204,
         'delay': 17,
@@ -228,6 +229,11 @@ void main() {
       'DIRECT',
       const Duration(seconds: 8),
     );
+    final tcpDelay = await handler.asyncTestTcpDelay(
+      'HK-01',
+      const Duration(seconds: 8),
+    );
+    expect(tcpDelay?.value, 18);
     await handler.probe(
       const ProbeParams(
         url: 'https://example.com',
@@ -244,10 +250,15 @@ void main() {
       CoreMethod.changeProxy,
       CoreMethod.sideLoadExternalProvider,
       CoreMethod.asyncTestDelay,
+      CoreMethod.asyncTestTcpDelay,
       CoreMethod.probe,
     ]) {
       expect(handler.calls[method], isA<Map>());
     }
+    expect(handler.calls[CoreMethod.asyncTestTcpDelay], {
+      'proxy-name': 'HK-01',
+      'timeout': 8000,
+    });
     expect(handler.calls[CoreMethod.probe], {
       'url': 'https://example.com',
       'proxy-name': 'DIRECT',

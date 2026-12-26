@@ -771,6 +771,116 @@ void main() {
     });
   });
 
+  group('delayTestGroupProxies', () {
+    test('TCP nodes use the direct TCP handshake test', () async {
+      const node = Proxy(name: 'HK-01', type: 'ss');
+      when(() => core.asyncTestTcpDelay('HK-01', any())).thenAnswer(
+        (_) async => const Delay(name: 'HK-01', url: '', value: 250),
+      );
+      final container = _delayContainer(buildContainer);
+      container
+          .read(groupsProvider.notifier)
+          .update(
+            (_) => [
+              _group('Proxy', const [node]),
+            ],
+          );
+
+      await actionOf(container).delayTestGroupProxies('Proxy', const [node]);
+
+      expect(container.read(delayDataSourceProvider)[_testUrl]?['HK-01'], 250);
+      verify(() => core.asyncTestTcpDelay('HK-01', any())).called(1);
+      verifyNever(() => core.asyncTestDelay(any(), any(), any()));
+    });
+
+    test('UDP nodes fall back to URL test and show 30% lower delay', () async {
+      const node = Proxy(name: 'JP-01', type: 'hysteria2');
+      when(() => core.asyncTestDelay(_testUrl, 'JP-01', any())).thenAnswer(
+        (_) async => const Delay(name: 'JP-01', url: _testUrl, value: 200),
+      );
+      final container = _delayContainer(buildContainer);
+      container
+          .read(groupsProvider.notifier)
+          .update(
+            (_) => [
+              _group('Proxy', const [node]),
+            ],
+          );
+
+      await actionOf(container).delayTestGroupProxies('Proxy', const [node]);
+
+      expect(container.read(delayDataSourceProvider)[_testUrl]?['JP-01'], 140);
+      verify(() => core.asyncTestDelay(_testUrl, 'JP-01', any())).called(1);
+      verifyNever(() => core.asyncTestTcpDelay(any(), any()));
+    });
+
+    test('a failed UDP URL test is not discounted', () async {
+      const node = Proxy(name: 'JP-01', type: 'tuic');
+      when(() => core.asyncTestDelay(_testUrl, 'JP-01', any())).thenAnswer(
+        (_) async => const Delay(name: 'JP-01', url: _testUrl, value: -1),
+      );
+      final container = _delayContainer(buildContainer);
+      container
+          .read(groupsProvider.notifier)
+          .update(
+            (_) => [
+              _group('Proxy', const [node]),
+            ],
+          );
+
+      await actionOf(container).delayTestGroupProxies('Proxy', const [node]);
+
+      expect(container.read(delayDataSourceProvider)[_testUrl]?['JP-01'], -1);
+    });
+
+    test(
+      'starts nodes 100ms apart and ignores a second click while running',
+      () async {
+        final started = <String>[];
+        final times = <String, int>{};
+        final watch = Stopwatch()..start();
+        when(() => core.asyncTestTcpDelay(any(), any())).thenAnswer((
+          call,
+        ) async {
+          final name = call.positionalArguments[0] as String;
+          started.add(name);
+          times[name] = watch.elapsedMilliseconds;
+          return Delay(name: name, url: '', value: 50);
+        });
+        const nodes = [
+          Proxy(name: 'HK-01', type: 'ss'),
+          Proxy(name: 'HK-02', type: 'ss'),
+          Proxy(name: 'HK-03', type: 'ss'),
+        ];
+        final container = _delayContainer(buildContainer);
+        container
+            .read(groupsProvider.notifier)
+            .update((_) => [_group('Proxy', nodes)]);
+
+        final run = actionOf(container).delayTestGroupProxies(
+          'Proxy',
+          nodes,
+          startInterval: const Duration(milliseconds: 100),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        await actionOf(container).delayTestGroupProxies(
+          'Proxy',
+          nodes,
+          startInterval: const Duration(milliseconds: 100),
+        );
+        await run;
+
+        expect(started, ['HK-01', 'HK-02', 'HK-03']);
+        expect(times['HK-02']! - times['HK-01']!, greaterThanOrEqualTo(70));
+        expect(times['HK-03']! - times['HK-02']!, greaterThanOrEqualTo(70));
+        verify(() => core.asyncTestTcpDelay('HK-01', any())).called(1);
+        verify(() => core.asyncTestTcpDelay('HK-02', any())).called(1);
+        verify(() => core.asyncTestTcpDelay('HK-03', any())).called(1);
+        expect(container.read(delayTestingGroupsProvider), isEmpty);
+      },
+    );
+  });
+
   group('updateProvider', () {
     test(
       'stores the refreshed provider and clears the updating flag',

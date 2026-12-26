@@ -34,6 +34,7 @@ const (
 	getTotalTrafficMethod          CoreMethod = "getTotalTraffic"
 	resetTrafficMethod             CoreMethod = "resetTraffic"
 	asyncTestDelayMethod           CoreMethod = "asyncTestDelay"
+	asyncTestTcpDelayMethod        CoreMethod = "asyncTestTcpDelay"
 	probeMethod                    CoreMethod = "probe"
 	outboundIpMethod               CoreMethod = "outboundIp"
 	serviceCheckMethod             CoreMethod = "serviceCheck"
@@ -188,6 +189,11 @@ type RouteState struct {
 type TestDelayParams struct {
 	ProxyName string `json:"proxy-name"`
 	TestUrl   string `json:"test-url"`
+	Timeout   int64  `json:"timeout"`
+}
+
+type TestTcpDelayParams struct {
+	ProxyName string `json:"proxy-name"`
 	Timeout   int64  `json:"timeout"`
 }
 

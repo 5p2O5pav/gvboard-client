@@ -18,16 +18,23 @@ GroupsState currentGroupsState(Ref ref) {
   };
   return GroupsState(
     value: shown.map((group) {
-      final filtered = mode == Mode.global
-          ? group.all.where((proxy) => !_hiddenGlobalProxyNames.contains(proxy.name))
-          : group.all;
+      final filtered = group.all.where((proxy) {
+        if (mode == Mode.global &&
+            hiddenGlobalProxyNames.contains(proxy.name)) {
+          return false;
+        }
+        return !(dedicatedClientBuild && isDedicatedInfoProxy(proxy.name));
+      });
       return _withoutSelection(group.copyWith(all: filtered.toList()));
     }).toList(),
   );
 }
 
 const _hiddenDashboardGroupNames = {'自动选择', '故障转移'};
-const _hiddenGlobalProxyNames = {'DIRECT', 'REJECT', 'Gvboard'};
+
+/// Built-in outbounds the UI never offers while global mode is selected.
+/// They stay in the core config; this only filters the frontend.
+const hiddenGlobalProxyNames = {'DIRECT', 'REJECT', 'Gvboard'};
 
 Group _withoutSelection(Group group) {
   final all = group.all.any(_hasSelection)

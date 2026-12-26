@@ -328,6 +328,21 @@ void main() {
       expect(result?.value, 100);
     });
 
+    test('getTcpDelay delegates structured delay', () async {
+      when(
+        () => mock.asyncTestTcpDelay(any(), any()),
+      ).thenAnswer((_) async => const Delay(name: 'P1', value: 42, url: ''));
+      final result = await controller.getTcpDelay(
+        'P1',
+        const Duration(seconds: 1),
+      );
+      expect(result?.name, 'P1');
+      expect(result?.value, 42);
+      verify(
+        () => mock.asyncTestTcpDelay('P1', const Duration(seconds: 1)),
+      ).called(1);
+    });
+
     test('startListener delegates', () async {
       when(() => mock.startListener()).thenAnswer((_) async => true);
       final result = await controller.startListener();

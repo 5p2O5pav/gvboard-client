@@ -5,11 +5,15 @@ class _DelayTestTarget {
     required this.proxyName,
     required this.testUrl,
     required this.key,
+    required this.directTcp,
+    required this.adjustDisplay,
   });
 
   final String proxyName;
   final String testUrl;
   final String key;
+  final bool directTcp;
+  final bool adjustDisplay;
 }
 
 typedef _DelayTestBatch = ({List<Proxy> proxies, String? testUrl});
@@ -358,13 +362,47 @@ class ProxiesAction extends _$ProxiesAction {
     }
   }
 
+  /// Tests an explicit list of nodes, in order, optionally starting the next
+  /// one every [startInterval] instead of dispatching the whole list at once.
+  Future<void> delayTestGroupProxies(
+    String groupName,
+    List<Proxy> proxies, {
+    Duration startInterval = Duration.zero,
+  }) async {
+    final group = ref.read(groupsProvider).getGroup(groupName);
+    if (group == null) {
+      return;
+    }
+    final testing = ref.read(delayTestingGroupsProvider.notifier);
+    if (!testing.start(groupName)) {
+      return;
+    }
+    try {
+      await _runDelayTests(
+        [(proxies: proxies, testUrl: group.testUrl)],
+        startInterval: startInterval,
+        adaptivePolicy: true,
+      );
+      ref.read(sortNumProvider.notifier).add();
+    } finally {
+      testing.stop(groupName);
+    }
+  }
+
   List<_DelayTestTarget> _resolveDelayTestTargets(
-    List<_DelayTestBatch> batches,
-  ) {
+    List<_DelayTestBatch> batches, {
+    required bool adaptivePolicy,
+  }) {
     final groups = ref.read(groupsProvider);
     final selectedMap = ref.read(
       currentProfileProvider.select((state) => state?.selectedMap ?? {}),
     );
+    final proxyTypes = <String, String>{
+      for (final group in groups)
+        for (final proxy in group.all) proxy.name: proxy.type,
+      for (final batch in batches)
+        for (final proxy in batch.proxies) proxy.name: proxy.type,
+    };
     final seen = <String>{};
     final targets = <_DelayTestTarget>[];
     for (final batch in batches) {
@@ -383,11 +421,18 @@ class ProxiesAction extends _$ProxiesAction {
         if (!seen.add(key)) {
           continue;
         }
+        final directTcp =
+            adaptivePolicy &&
+            usesDirectTcpDelay(
+              proxyTypes[state.proxyName] ?? proxyTypes[proxy.name] ?? '',
+            );
         targets.add(
           _DelayTestTarget(
             proxyName: state.proxyName,
             testUrl: currentTestUrl,
             key: key,
+            directTcp: directTcp,
+            adjustDisplay: adaptivePolicy && !directTcp,
           ),
         );
       }
@@ -395,8 +440,15 @@ class ProxiesAction extends _$ProxiesAction {
     return targets;
   }
 
-  Future<void> _runDelayTests(List<_DelayTestBatch> batches) async {
-    final targets = _resolveDelayTestTargets(batches);
+  Future<void> _runDelayTests(
+    List<_DelayTestBatch> batches, {
+    Duration startInterval = Duration.zero,
+    bool adaptivePolicy = false,
+  }) async {
+    final targets = _resolveDelayTestTargets(
+      batches,
+      adaptivePolicy: adaptivePolicy,
+    );
     if (targets.isEmpty) {
       return;
     }
@@ -406,17 +458,36 @@ class ProxiesAction extends _$ProxiesAction {
       Duration(milliseconds: ref.read(appSettingProvider).delayTestTimeout),
     );
     _delayTestJobs.add(job);
-    // TaskPool.run starts a task synchronously while it has an idle slot.
-    job.startedOnDispatch.addAll(
-      targets.take(_delayTestPool.idleSlots).map((target) => target.key),
-    );
-    pending.apply(acquired: job.held, started: job.startedOnDispatch);
+    final futures = <Future<void>>[];
     try {
-      await Future.wait(
-        targets.map(
-          (target) => _delayTestPool.run(() => _runDelayTest(job, target)),
-        ),
-      );
+      if (startInterval <= Duration.zero) {
+        // TaskPool.run starts a task synchronously while it has an idle slot.
+        job.startedOnDispatch.addAll(
+          targets.take(_delayTestPool.idleSlots).map((target) => target.key),
+        );
+        pending.apply(acquired: job.held, started: job.startedOnDispatch);
+        for (final target in targets) {
+          futures.add(_delayTestPool.run(() => _runDelayTest(job, target)));
+        }
+        await Future.wait(futures);
+      } else {
+        pending.apply(acquired: job.held);
+        for (var index = 0; index < targets.length; index++) {
+          if (index > 0) {
+            await Future<void>.delayed(startInterval);
+          }
+          if (job.cancelled) {
+            break;
+          }
+          final target = targets[index];
+          if (_delayTestPool.idleSlots > 0) {
+            job.startedOnDispatch.add(target.key);
+            pending.apply(started: [target.key]);
+          }
+          futures.add(_delayTestPool.run(() => _runDelayTest(job, target)));
+        }
+        await Future.wait(futures);
+      }
     } finally {
       _delayTestJobs.remove(job);
       _flushDelayResults();
@@ -436,17 +507,23 @@ class ProxiesAction extends _$ProxiesAction {
       return;
     }
     if (!job.startedOnDispatch.contains(target.key)) {
+      job.startedOnDispatch.add(target.key);
       _bufferedStarts.add(target.key);
       _scheduleDelayFlush();
     }
     try {
-      final delay = await _core.getDelay(
-        target.testUrl,
-        target.proxyName,
-        job.timeout,
-      );
+      final delay = target.directTcp
+          ? await _core.getTcpDelay(target.proxyName, job.timeout)
+          : await _core.getDelay(target.testUrl, target.proxyName, job.timeout);
       if (delay != null && !job.cancelled) {
-        setDelay(delay);
+        setDelay(
+          delay.copyWith(
+            url: target.testUrl,
+            value: target.adjustDisplay
+                ? udpAdjustedDelay(delay.value)
+                : delay.value,
+          ),
+        );
       }
     } catch (error) {
       if (error is CoreMethodException && error.isCoreUnavailable) {

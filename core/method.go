@@ -204,6 +204,7 @@ var methodHandlers = map[CoreMethod]methodHandler{
 	getProxiesMethod:               withoutArguments(handleGetProxies),
 	changeProxyMethod:              withArguments(handleChangeProxy),
 	asyncTestDelayMethod:           withArguments(handleTestDelay),
+	asyncTestTcpDelayMethod:        withArguments(handleTestTcpDelay),
 	watchRouteMethod:               watchRouteHandler,
 	checkRoutesMethod:              withArguments(handleCheckRoutes),
 	probeMethod:                    withArguments(handleProbe),

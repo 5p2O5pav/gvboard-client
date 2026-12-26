@@ -52,6 +52,8 @@ mixin CoreInterface {
 
   Future<Delay?> asyncTestDelay(String url, String proxyName, Duration timeout);
 
+  Future<Delay?> asyncTestTcpDelay(String proxyName, Duration timeout);
+
   Future<ProbeResult?> probe(ProbeParams params);
 
   Future<OutboundIpResult?> outboundIp(OutboundIpParams params);
@@ -598,6 +600,16 @@ abstract class CoreHandlerInterface with CoreInterface {
     final data = await _invokeMethod<Map<String, dynamic>>(
       method: CoreMethod.asyncTestDelay,
       arguments: delayParams,
+      timeout: delayTestGuardDuration,
+    );
+    return data == null ? null : Delay.fromJson(data);
+  }
+
+  @override
+  Future<Delay?> asyncTestTcpDelay(String proxyName, Duration timeout) async {
+    final data = await _invokeMethod<Map<String, dynamic>>(
+      method: CoreMethod.asyncTestTcpDelay,
+      arguments: {'proxy-name': proxyName, 'timeout': timeout.inMilliseconds},
       timeout: delayTestGuardDuration,
     );
     return data == null ? null : Delay.fromJson(data);

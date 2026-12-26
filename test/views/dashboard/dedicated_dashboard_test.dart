@@ -3,9 +3,9 @@ import 'package:gvboard/enum/enum.dart';
 import 'package:gvboard/gvboard/gvboard.dart';
 import 'package:gvboard/models/models.dart';
 import 'package:gvboard/providers/providers.dart';
-import 'package:gvboard/state.dart';
 import 'package:gvboard/views/dashboard/dedicated_dashboard.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -84,12 +84,38 @@ const _group = Group(
 );
 const _groups = [_group, _autoGroup, _fallbackGroup];
 
+class _RecordingProxiesAction extends ProxiesAction {
+  final testedCalls =
+      <({String group, List<Proxy> proxies, Duration interval})>[];
+  var updates = 0;
+
+  @override
+  Future<void> delayTestGroupProxies(
+    String groupName,
+    List<Proxy> proxies, {
+    Duration startInterval = Duration.zero,
+  }) async {
+    testedCalls.add((
+      group: groupName,
+      proxies: List.of(proxies),
+      interval: startInterval,
+    ));
+  }
+
+  @override
+  Future<void> updateGroups() async {
+    updates++;
+  }
+}
+
 Future<void> _pump(
   WidgetTester tester,
   _Account account, {
   List<Group> groups = _groups,
   Size size = const Size(360, 880),
   EdgeInsets padding = EdgeInsets.zero,
+  List<Override> extraOverrides = const [],
+  Profile? profile,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -99,8 +125,11 @@ Future<void> _pump(
   await tester.pumpWidget(
     TestApp(
       overrides: [
+        ...extraOverrides,
         accountProvider.overrideWithValue(account),
-        profilesProvider.overrideWith(() => TestProfiles(const [_profile])),
+        profilesProvider.overrideWith(
+          () => TestProfiles([profile ?? _profile]),
+        ),
         groupsProvider.overrideWithValue(groups),
         suspendProvider.overrideWithValue(false),
         runTimeProvider.overrideWithValue(12345000),
@@ -242,6 +271,178 @@ void main() {
     final fallbackY = tester.getTopLeft(find.text('故障转移').last).dy;
     final autoY = tester.getTopLeft(find.text('自动选择').last).dy;
     expect(fallbackY, lessThan(autoY));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('global mode node picker hides DIRECT and REJECT', (
+    tester,
+  ) async {
+    const globalGroup = Group(
+      type: GroupType.Selector,
+      name: 'GLOBAL',
+      all: [
+        Proxy(name: 'DIRECT', type: 'Direct'),
+        Proxy(name: 'REJECT', type: 'Reject'),
+        _hk,
+        _hk2,
+      ],
+      now: '香港 01 · IPLC',
+    );
+    final account = _Account([_sub(expiredAt: null)]);
+    await _pump(tester, account, groups: const [globalGroup]);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(DedicatedDashboardView)),
+    );
+    container
+        .read(patchClashConfigProvider.notifier)
+        .update((state) => state.copyWith(mode: Mode.global));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('node-floating-bar')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('选择节点'), findsOneWidget);
+    expect(find.text('DIRECT'), findsNothing);
+    expect(find.text('REJECT'), findsNothing);
+    expect(find.text('香港 01 · IPLC'), findsWidgets);
+    expect(find.text('2 个节点'), findsOneWidget);
+    expect(
+      container.read(groupsProvider).single.all.map((proxy) => proxy.name),
+      containsAll(<String>['DIRECT', 'REJECT']),
+      reason: 'hiding is frontend-only and leaves the core groups untouched',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('node picker hides subscription info nodes from the list', (
+    tester,
+  ) async {
+    const infoGroup = Group(
+      type: GroupType.Selector,
+      name: '节点选择',
+      all: [
+        Proxy(name: '剩余流量：100 GB', type: 'Vmess'),
+        Proxy(name: '距离下次重置剩余：12 天', type: 'Vmess'),
+        Proxy(name: '套餐到期：2027-01-01', type: 'Vmess'),
+        _hk,
+      ],
+      now: '香港 01 · IPLC',
+    );
+    final account = _Account([_sub(expiredAt: null)]);
+    await _pump(tester, account, groups: const [infoGroup]);
+
+    await tester.tap(find.byKey(const ValueKey('node-floating-bar')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('剩余流量'), findsNothing);
+    expect(find.textContaining('距离下次重置剩余'), findsNothing);
+    expect(find.textContaining('套餐到期'), findsNothing);
+    expect(find.text('香港 01 · IPLC'), findsWidgets);
+    expect(find.text('1 个节点'), findsOneWidget);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(DedicatedDashboardView)),
+    );
+    expect(
+      container.read(groupsProvider).single.all.map((proxy) => proxy.name),
+      containsAll(<String>['剩余流量：100 GB', '距离下次重置剩余：12 天', '套餐到期：2027-01-01']),
+      reason: 'info nodes are filtered only in the dedicated frontend',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('picker speed tests visible nodes with stagger and refreshes', (
+    tester,
+  ) async {
+    final account = _Account([_sub(expiredAt: null)]);
+    await _pump(
+      tester,
+      account,
+      profile: _profile.copyWith(selectedMap: const {'节点选择': '香港 01 · IPLC'}),
+      extraOverrides: [
+        proxiesActionProvider.overrideWith(_RecordingProxiesAction.new),
+        currentProfileIdProvider.overrideWithBuild((_, _) => _profile.id),
+      ],
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(DedicatedDashboardView)),
+    );
+    final action =
+        container.read(proxiesActionProvider.notifier)
+            as _RecordingProxiesAction;
+
+    await tester.tap(find.byKey(const ValueKey('node-floating-bar')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('node-picker-test')));
+    await tester.pumpAndSettle();
+
+    expect(action.testedCalls, hasLength(1));
+    final call = action.testedCalls.single;
+    expect(call.group, '节点选择');
+    expect(call.interval, const Duration(milliseconds: 100));
+    expect(call.proxies.map((proxy) => proxy.name), [
+      '故障转移',
+      '自动选择',
+      '香港 01 · IPLC',
+      '香港 02 · BGP',
+    ]);
+
+    await tester.tap(find.byKey(const ValueKey('node-picker-refresh')));
+    await tester.pumpAndSettle();
+    expect(action.updates, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('node picker drops close and has equal large action buttons', (
+    tester,
+  ) async {
+    final account = _Account([_sub(expiredAt: null)]);
+    await _pump(tester, account);
+
+    await tester.tap(find.byKey(const ValueKey('node-floating-bar')));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('关闭'), findsNothing);
+    expect(find.byTooltip('测速'), findsOneWidget);
+    expect(find.byTooltip('更新节点'), findsOneWidget);
+    final testSize = tester.getSize(
+      find.byKey(const ValueKey('node-picker-test')),
+    );
+    final refreshSize = tester.getSize(
+      find.byKey(const ValueKey('node-picker-refresh')),
+    );
+    expect(testSize, refreshSize);
+    expect(testSize, const Size(42, 42));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('latency colors use 400ms and 900ms thresholds', (tester) async {
+    final account = _Account([_sub(expiredAt: null)]);
+    await _pump(tester, account);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(DedicatedDashboardView)),
+    );
+    final url = container.read(patchClashConfigProvider).testUrl;
+
+    Future<void> setDelay(int value) async {
+      container
+          .read(delayDataSourceProvider.notifier)
+          .setDelay(Delay(name: '香港 01 · IPLC', url: url, value: value));
+      await tester.pumpAndSettle();
+    }
+
+    Color? colorOf(String text) =>
+        tester.widget<Text>(find.text(text)).style?.color;
+
+    await setDelay(400);
+    expect(colorOf('400 ms'), const Color(0xFF15803D));
+    await setDelay(401);
+    expect(colorOf('401 ms'), const Color(0xFFB45309));
+    await setDelay(900);
+    expect(colorOf('900 ms'), const Color(0xFFB45309));
+    await setDelay(901);
+    expect(colorOf('901 ms'), const Color(0xFFC2410C));
+    await setDelay(-1);
+    expect(colorOf('超时'), const Color(0xFFB42318));
     expect(tester.takeException(), isNull);
   });
 }

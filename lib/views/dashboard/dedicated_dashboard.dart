@@ -8,6 +8,7 @@ import 'package:gvboard/gvboard/gvboard.dart';
 import 'package:gvboard/models/models.dart';
 import 'package:gvboard/pages/internal_browser.dart';
 import 'package:gvboard/providers/providers.dart';
+import 'package:gvboard/state.dart';
 import 'package:gvboard/ui/icons/icons.dart';
 import 'package:gvboard/ui/ui.dart';
 import 'package:gvboard/views/dashboard/style.dart';
@@ -1610,6 +1611,7 @@ class _LatencyBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
+    final palette = delay == null ? null : _latencyPalette(delay!);
     final (text, fg, bg) = testing
         ? ('测速中', const Color(0xFFB45309), const Color(0xFFFEF0C7))
         : delay == null
@@ -1618,13 +1620,11 @@ class _LatencyBadge extends StatelessWidget {
             colorScheme.onSurfaceVariant,
             colorScheme.surfaceContainerHighest.withValues(alpha: .7),
           )
-        : delay! < 0
-        ? ('超时', const Color(0xFFB42318), const Color(0xFFFEE4E2))
-        : delay! <= 100
-        ? ('$delay ms', const Color(0xFF15803D), const Color(0xFFE3F8E9))
-        : delay! <= 200
-        ? ('$delay ms', const Color(0xFFB45309), const Color(0xFFFEF0C7))
-        : ('$delay ms', const Color(0xFFB42318), const Color(0xFFFEE4E2));
+        : (
+            delay! < 0 ? '超时' : '$delay ms',
+            palette!.foreground,
+            palette.background,
+          );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: ShapeDecoration(color: bg, shape: AppShape.full),
@@ -1667,11 +1667,36 @@ class _NodePickerSheet extends ConsumerStatefulWidget {
 class _NodePickerSheetState extends ConsumerState<_NodePickerSheet> {
   final _search = TextEditingController();
   var _query = '';
+  var _updatingNodes = false;
 
   @override
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  Future<void> _refreshNodes() async {
+    if (_updatingNodes) return;
+    final profile = ref.read(currentProfileProvider);
+    if (profile == null) return;
+    setState(() => _updatingNodes = true);
+    try {
+      if (profile.type == ProfileType.url) {
+        await globalState.loadingRun(() async {
+          await ref
+              .read(profilesActionProvider.notifier)
+              .updateProfile(profile, showLoading: true);
+          debouncer.cancel(FunctionTag.applyProfile);
+          await ref
+              .read(setupActionProvider.notifier)
+              .applyProfile(force: true, silence: true);
+        }, tag: LoadingTag.profiles);
+      } else {
+        await ref.read(proxiesActionProvider.notifier).updateGroups();
+      }
+    } finally {
+      if (mounted) setState(() => _updatingNodes = false);
+    }
   }
 
   @override
@@ -1693,7 +1718,18 @@ class _NodePickerSheetState extends ConsumerState<_NodePickerSheet> {
     final testing = ref.watch(
       delayTestingGroupsProvider.select((set) => set.contains(group.name)),
     );
-    final entries = _orderedMembers(group.all);
+    final globalMode = ref.watch(
+      patchClashConfigProvider.select((state) => state.mode == Mode.global),
+    );
+    final entries = _orderedMembers(
+      group.all
+          .where(
+            (proxy) =>
+                !isDedicatedInfoProxy(proxy.name) &&
+                !(globalMode && hiddenGlobalProxyNames.contains(proxy.name)),
+          )
+          .toList(),
+    );
     final query = _query.trim().toLowerCase();
     final filtered = query.isEmpty
         ? entries
@@ -1756,32 +1792,39 @@ class _NodePickerSheetState extends ConsumerState<_NodePickerSheet> {
                     ),
                   ),
                   _SheetRoundButton(
+                    key: const ValueKey('node-picker-test'),
                     tooltip: '测速',
-                    onTap: testing
+                    onTap: testing || _updatingNodes
                         ? null
                         : () => ref
                               .read(proxiesActionProvider.notifier)
-                              .delayTestPageGroup(
+                              .delayTestGroupProxies(
                                 group.name,
-                                matchSearch: false,
+                                entries,
+                                startInterval: const Duration(
+                                  milliseconds: 100,
+                                ),
                               ),
                     child: testing
-                        ? CommonCircleLoading(size: 16, color: primary)
+                        ? CommonCircleLoading(size: 18, color: primary)
                         : GlyphIcon(
                             AppGlyphs.bolt,
-                            size: 17,
+                            size: 22,
                             color: colorScheme.onSurfaceVariant,
                           ),
                   ),
-                  const SizedBox(width: 7),
+                  const SizedBox(width: 8),
                   _SheetRoundButton(
-                    tooltip: '关闭',
-                    onTap: () => Navigator.of(context).pop(),
-                    child: GlyphIcon(
-                      AppGlyphs.close,
-                      size: 17,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                    key: const ValueKey('node-picker-refresh'),
+                    tooltip: '更新节点',
+                    onTap: _updatingNodes || testing ? null : _refreshNodes,
+                    child: _updatingNodes
+                        ? CommonCircleLoading(size: 18, color: primary)
+                        : GlyphIcon(
+                            AppGlyphs.refresh,
+                            size: 22,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                   ),
                 ],
               ),
@@ -1897,6 +1940,7 @@ class _NodePickerSheetState extends ConsumerState<_NodePickerSheet> {
 
 class _SheetRoundButton extends StatelessWidget {
   const _SheetRoundButton({
+    super.key,
     required this.child,
     required this.onTap,
     required this.tooltip,
@@ -1918,7 +1962,7 @@ class _SheetRoundButton extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           customBorder: const CircleBorder(),
-          child: SizedBox.square(dimension: 32, child: Center(child: child)),
+          child: SizedBox.square(dimension: 42, child: Center(child: child)),
         ),
       ),
     );
@@ -2111,13 +2155,36 @@ String _nodeSubtitle(Proxy proxy) {
   return type;
 }
 
+({Color foreground, Color background}) _latencyPalette(int delay) {
+  if (delay < 0) {
+    return (
+      foreground: const Color(0xFFB42318),
+      background: const Color(0xFFFEE4E2),
+    );
+  }
+  if (delay <= 400) {
+    return (
+      foreground: const Color(0xFF15803D),
+      background: const Color(0xFFE3F8E9),
+    );
+  }
+  if (delay <= 900) {
+    return (
+      foreground: const Color(0xFFB45309),
+      background: const Color(0xFFFEF0C7),
+    );
+  }
+  return (
+    foreground: const Color(0xFFC2410C),
+    background: const Color(0xFFFFEDD5),
+  );
+}
+
 (String, Color) _latencyText(int? delay, bool testing) {
   if (testing) return ('测速中', const Color(0xFFB45309));
   if (delay == null) return ('', const Color(0xFF94A3B8));
-  if (delay < 0) return ('超时', const Color(0xFFB42318));
-  if (delay <= 100) return ('$delay ms', const Color(0xFF15803D));
-  if (delay <= 200) return ('$delay ms', const Color(0xFFB45309));
-  return ('$delay ms', const Color(0xFFB42318));
+  final palette = _latencyPalette(delay);
+  return (delay < 0 ? '超时' : '$delay ms', palette.foreground);
 }
 
 String _regionCode(String name) {

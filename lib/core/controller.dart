@@ -291,6 +291,10 @@ class CoreController {
     return _interface.asyncTestDelay(url, proxyName, timeout);
   }
 
+  Future<Delay?> getTcpDelay(String proxyName, Duration timeout) async {
+    return _interface.asyncTestTcpDelay(proxyName, timeout);
+  }
+
   Future<ProbeResult?> probe(ProbeParams params) => _interface.probe(params);
 
   Future<OutboundIpResult?> outboundIp(OutboundIpParams params) =>

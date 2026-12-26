@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/metacubex/mihomo/common/utils"
+	"github.com/metacubex/mihomo/component/dialer"
 	"github.com/metacubex/mihomo/constant"
 )
 
@@ -96,5 +97,50 @@ func handleTestDelay(params *TestDelayParams) *Delay {
 		delay = 0
 	}
 	result.Value = delayValue(delay, ctx.Err() != nil)
+	return result
+}
+
+// handleTestTcpDelay connects directly to the node's configured server:port and
+// measures only the TCP handshake. It does not proxy anything or authenticate
+// with the node protocol, so UDP-based outbounds (Hysteria2, TUIC, WireGuard,
+// etc.) are expected to be handled by the regular URL test instead.
+func handleTestTcpDelay(params *TestTcpDelayParams) *Delay {
+	result := &Delay{Name: params.ProxyName, Value: delayFailed}
+
+	proxy := lookupProxy(params.ProxyName)
+	if proxy == nil {
+		reportMissingDelayTestProxy(params.ProxyName)
+		return result
+	}
+	addr := proxy.Addr()
+	if addr == "" {
+		return result
+	}
+
+	timeout := timeoutFromMillis(params.Timeout, defaultDelayTestTimeout)
+	if !delayTestSlots.acquireWithin(context.Background(), timeout) {
+		return nil
+	}
+	defer delayTestSlots.release()
+
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	start := time.Now()
+	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		result.Value = delayValue(0, ctx.Err() != nil)
+		return result
+	}
+	_ = conn.Close()
+
+	elapsed := time.Since(start).Milliseconds()
+	if elapsed < 1 {
+		elapsed = 1
+	}
+	if elapsed > 65535 {
+		elapsed = 65535
+	}
+	result.Value = int32(elapsed)
 	return result
 }

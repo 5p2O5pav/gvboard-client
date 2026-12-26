@@ -161,3 +161,45 @@ DelayState computeProxyDelayState({
   final delay = currentDelayMap[state.proxyName];
   return DelayState(delay: delay ?? 0, group: state.group);
 }
+
+/// Node types whose transport is TCP-based and can be measured by dialing the
+/// configured server port directly. Unknown or UDP-based types fall back to the
+/// regular URL test, so newly added mihomo protocols keep working without a
+/// core change.
+const directTcpDelayProxyTypes = {
+  'ss',
+  'shadowsocks',
+  'ssr',
+  'shadowsocksr',
+  'vmess',
+  'vless',
+  'trojan',
+  'socks',
+  'socks5',
+  'http',
+  'snell',
+  'ssh',
+  'anytls',
+};
+
+bool usesDirectTcpDelay(String proxyType) =>
+    directTcpDelayProxyTypes.contains(proxyType.trim().toLowerCase());
+
+const udpDelayDisplayFactor = 0.7;
+
+/// UDP-based nodes always go through the URL test; their successful result is
+/// shown 30% lower so it is comparable with the direct TCP handshake tests.
+int? udpAdjustedDelay(int? value) {
+  if (value == null || value <= 0) return value;
+  final adjusted = (value * udpDelayDisplayFactor).round();
+  return adjusted < 1 ? 1 : adjusted;
+}
+
+/// Subscription information nodes meant for the open-source client. The
+/// dedicated client already shows the same details on its dashboard.
+const dedicatedInfoProxyKeywords = ['剩余流量', '距离下次重置剩余', '套餐到期'];
+
+bool isDedicatedInfoProxy(String name) {
+  final trimmed = name.trim();
+  return dedicatedInfoProxyKeywords.any(trimmed.contains);
+}
