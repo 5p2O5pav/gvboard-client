@@ -12,6 +12,7 @@ import '../pages/internal_browser.dart';
 import '../providers/providers.dart';
 import '../ui/icons/icons.dart';
 import '../ui/ui.dart';
+import 'store_intent.dart';
 import 'store_orders.dart';
 
 const _periods = {
@@ -62,6 +63,61 @@ class _OnlineStore extends StatefulWidget {
 
 class _OnlineStoreState extends State<_OnlineStore> {
   late var _plans = widget.api.plans();
+  var _handlingRenewIntent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    storeRenewIntent.addListener(_handleRenewIntent);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _handleRenewIntent());
+  }
+
+  @override
+  void dispose() {
+    storeRenewIntent.removeListener(_handleRenewIntent);
+    super.dispose();
+  }
+
+  Future<void> _handleRenewIntent() async {
+    final intent = storeRenewIntent.value;
+    if (intent == null || _handlingRenewIntent) return;
+    _handlingRenewIntent = true;
+    try {
+      final plans = await _plans;
+      if (storeRenewIntent.value != intent) return;
+      storeRenewIntent.value = null;
+      final plan = plans
+          .where((item) => (item['id'] as num?)?.toInt() == intent.planId)
+          .firstOrNull;
+      if (plan == null || !mounted) return;
+      final renew = plan['renew'];
+      if (renew == false || (renew is num && renew == 0)) return;
+      _showPurchaseSheet(plan, initialSubscriptionId: intent.subscriptionId);
+    } on Object {
+      if (identical(storeRenewIntent.value, intent)) {
+        storeRenewIntent.value = null;
+      }
+    } finally {
+      _handlingRenewIntent = false;
+    }
+  }
+
+  void _showPurchaseSheet(
+    Map<String, dynamic> plan, {
+    int? initialSubscriptionId,
+  }) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _PurchaseSheet(
+        api: widget.api,
+        plan: plan,
+        subscriptionLimit: widget.subscriptionLimit,
+        initialSubscriptionId: initialSubscriptionId,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => CommonScaffold(
@@ -113,16 +169,7 @@ class _OnlineStoreState extends State<_OnlineStore> {
                 child: _PlanCard(
                   plan: plan,
                   alternate: index.isOdd,
-                  onBuy: () => showModalBottomSheet<void>(
-                    context: context,
-                    isScrollControlled: true,
-                    showDragHandle: true,
-                    builder: (_) => _PurchaseSheet(
-                      api: widget.api,
-                      plan: plan,
-                      subscriptionLimit: widget.subscriptionLimit,
-                    ),
-                  ),
+                  onBuy: () => _showPurchaseSheet(plan),
                 ),
               ),
             );
@@ -348,16 +395,17 @@ class _RenewModeInfoButton extends StatelessWidget {
     onPressed: onPressed,
     icon: Text(
       'ⓘ',
-      style: AppTextStyle.custom(
-        context,
-        size: 24,
-        leading: 24,
-        weight: FontWeight.w700,
-            ).copyWith(
-              color: context.colorScheme.brightness == Brightness.dark
-                  ? const Color(0xFFFBBF24)
-                  : const Color(0xFFD97706),
-            ),
+      style:
+          AppTextStyle.custom(
+            context,
+            size: 24,
+            leading: 24,
+            weight: FontWeight.w700,
+          ).copyWith(
+            color: context.colorScheme.brightness == Brightness.dark
+                ? const Color(0xFFFBBF24)
+                : const Color(0xFFD97706),
+          ),
     ),
   );
 }
@@ -367,10 +415,12 @@ class _PurchaseSheet extends StatefulWidget {
     required this.api,
     required this.plan,
     this.subscriptionLimit,
+    this.initialSubscriptionId,
   });
   final GvboardApi api;
   final Map<String, dynamic> plan;
   final int? subscriptionLimit;
+  final int? initialSubscriptionId;
 
   @override
   State<_PurchaseSheet> createState() => _PurchaseSheetState();
@@ -381,14 +431,22 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
   late Future<List<GvboardSubscription>> _targets = widget.api
       .subscriptions()
       .then((subscriptions) {
-        if (widget.subscriptionLimit == 1 &&
+        final initial = widget.initialSubscriptionId;
+        if (initial != null) {
+          final next = subscriptions.any((item) => item.id == initial)
+              ? initial
+              : 0;
+          if (_target != next && mounted) {
+            setState(() => _target = next);
+          }
+        } else if (widget.subscriptionLimit == 1 &&
             subscriptions.isNotEmpty &&
             mounted) {
           setState(() => _target = subscriptions.first.id);
         }
         return subscriptions;
       });
-  int _target = 0;
+  late int _target = widget.initialSubscriptionId ?? 0;
   String? _period;
   bool _immediate = false;
   String? _message;

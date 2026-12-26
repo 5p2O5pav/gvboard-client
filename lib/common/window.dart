@@ -52,9 +52,14 @@ class Window implements WindowPort {
     if (!system.isMacOS || version > 10) {
       await desktopWindow.setTitleBarStyle(TitleBarStyle.hidden);
     }
-    await desktopWindow.setSize(props.savedSize ?? await _defaultSize());
-    await desktopWindow.setMinimumSize(const Size(380, 400));
-    await _windowPosition(props);
+    if (dedicatedClientBuild && (system.isWindows || system.isLinux)) {
+      await desktopWindow.setFixedSize(const Size(380, 860));
+      await desktopWindow.setAlignment(Alignment.center);
+    } else {
+      await desktopWindow.setSize(props.savedSize ?? await _defaultSize());
+      await desktopWindow.setMinimumSize(const Size(380, 400));
+      await _windowPosition(props);
+    }
     await desktopWindow.setPreventClose(true);
   }
 

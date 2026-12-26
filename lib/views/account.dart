@@ -34,7 +34,7 @@ class AccountView extends ConsumerWidget {
     final api = controller.api;
     final email = state.user?.email ?? '未获取账号信息';
     return CommonScaffold(
-      title: '我的',
+      title: dedicatedClientBuild ? '账号' : '我的',
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(
           top: context.contentTopPadding,

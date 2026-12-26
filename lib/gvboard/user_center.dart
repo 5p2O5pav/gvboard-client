@@ -171,3 +171,33 @@ class GvboardOrder {
         : null,
   );
 }
+
+class GvboardNotice {
+  const GvboardNotice({
+    required this.id,
+    required this.title,
+    required this.content,
+    required this.imgUrl,
+    required this.tags,
+    required this.createdAt,
+  });
+
+  final int id;
+  final String title;
+  final String content;
+  final String? imgUrl;
+  final List<String> tags;
+  final int createdAt;
+
+  factory GvboardNotice.fromJson(Map<String, dynamic> json) {
+    final tags = json['tags'];
+    return GvboardNotice(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      title: json['title'] as String? ?? '',
+      content: json['content'] as String? ?? '',
+      imgUrl: json['img_url'] as String?,
+      tags: tags is List ? tags.whereType<String>().toList() : const [],
+      createdAt: (json['created_at'] as num?)?.toInt() ?? 0,
+    );
+  }
+}

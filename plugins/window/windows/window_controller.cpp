@@ -116,6 +116,9 @@ bool WindowController::IsMaximized() const {
 }
 
 void WindowController::Maximize() {
+  if (fixed_size_) {
+    return;
+  }
   if (hwnd_ != nullptr && !IsMaximized()) {
     ::PostMessageW(hwnd_, WM_SYSCOMMAND, SC_MAXIMIZE, 0);
   }
@@ -155,6 +158,9 @@ void WindowController::Restore() {
 }
 
 void WindowController::SetFullScreen(bool value) {
+  if (value && fixed_size_) {
+    return;
+  }
   if (hwnd_ == nullptr || value == is_fullscreen_) {
     return;
   }
@@ -240,8 +246,13 @@ void WindowController::SetBounds(std::optional<double> x,
     flags |= SWP_NOMOVE;
   }
   if (width.has_value() && height.has_value()) {
-    iw = static_cast<int>(*width * scale);
-    ih = static_cast<int>(*height * scale);
+    if (fixed_size_) {
+      iw = static_cast<int>(fixed_width_ * scale);
+      ih = static_cast<int>(fixed_height_ * scale);
+    } else {
+      iw = static_cast<int>(*width * scale);
+      ih = static_cast<int>(*height * scale);
+    }
   } else {
     flags |= SWP_NOSIZE;
   }
@@ -249,10 +260,39 @@ void WindowController::SetBounds(std::optional<double> x,
 }
 
 void WindowController::SetMinimumSize(double width, double height) {
+  if (fixed_size_) {
+    width = fixed_width_;
+    height = fixed_height_;
+  }
   minimum_size_ = (width >= 0 && height >= 0)
                       ? POINT{static_cast<LONG>(width),
                              static_cast<LONG>(height)}
                       : POINT{0, 0};
+}
+
+void WindowController::SetFixedSize(double width, double height) {
+  if (width <= 0 || height <= 0) {
+    return;
+  }
+  fixed_size_ = true;
+  fixed_width_ = width;
+  fixed_height_ = height;
+  minimum_size_ = POINT{static_cast<LONG>(width), static_cast<LONG>(height)};
+  if (hwnd_ == nullptr) {
+    return;
+  }
+  if (IsMaximized()) {
+    ::ShowWindow(hwnd_, SW_RESTORE);
+  }
+  LONG_PTR style = ::GetWindowLongPtrW(hwnd_, GWL_STYLE);
+  style &= ~(WS_THICKFRAME | WS_MAXIMIZEBOX | WS_SIZEBOX);
+  ::SetWindowLongPtrW(hwnd_, GWL_STYLE, style);
+  const double scale = DpiScale();
+  ::SetWindowPos(
+      hwnd_, nullptr, 0, 0,
+      static_cast<int>(width * scale),
+      static_cast<int>(height * scale),
+      SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }
 
 bool WindowController::IsAlwaysOnTop() const {
@@ -292,6 +332,16 @@ void WindowController::StartDragging() {
 
 std::optional<LRESULT> WindowController::HandleWindowMessage(
     HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
+  if (fixed_size_ && message == WM_SYSCOMMAND) {
+    const UINT command = static_cast<UINT>(wparam) & 0xFFF0;
+    if (command == SC_MAXIMIZE || command == SC_SIZE) {
+      return 0;
+    }
+  }
+  if (fixed_size_ && message == WM_NCLBUTTONDBLCLK &&
+      wparam == HTCAPTION) {
+    return 0;
+  }
   if (wparam && message == WM_NCCALCSIZE) {
     const bool title_bar_hidden =
         style_ != nullptr && style_->title_bar_style == TitleBarStyle::kHidden;
@@ -322,6 +372,17 @@ std::optional<LRESULT> WindowController::HandleWindowMessage(
   } else if (message == WM_GETMINMAXINFO) {
     auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
     const double scale = DpiScale();
+    if (fixed_size_) {
+      const LONG w = static_cast<LONG>(fixed_width_ * scale);
+      const LONG h = static_cast<LONG>(fixed_height_ * scale);
+      info->ptMinTrackSize.x = w;
+      info->ptMinTrackSize.y = h;
+      info->ptMaxTrackSize.x = w;
+      info->ptMaxTrackSize.y = h;
+      info->ptMaxSize.x = w;
+      info->ptMaxSize.y = h;
+      return 0;
+    }
     if (minimum_size_.x != 0)
       info->ptMinTrackSize.x = static_cast<LONG>(minimum_size_.x * scale);
     if (minimum_size_.y != 0)

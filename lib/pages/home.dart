@@ -4,6 +4,7 @@ import 'package:gvboard/manager/app_manager.dart';
 import 'package:gvboard/models/common.dart';
 import 'package:gvboard/providers/providers.dart';
 import 'package:gvboard/ui/icons/icons.dart';
+import 'package:gvboard/ui/ui.dart';
 import 'package:gvboard/widgets/widgets.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -66,6 +67,31 @@ class _HomeShell extends ConsumerWidget {
     final floating = ref.watch(
       appSettingProvider.select((state) => state.floatingNavigationBar),
     );
+    if (dedicatedClientBuild) {
+      final bottomSafe = MediaQuery.paddingOf(context).bottom;
+      return Material(
+        color: SurfaceLevel.page.colorOf(context.colorScheme),
+        child: Column(
+          children: [
+            Expanded(
+              child: FocusTraversalGroup(
+                policy: PageTraversalPolicy(),
+                child: BottomInsetScope(
+                  inset: _DedicatedBottomBar.barHeight + bottomSafe,
+                  child: _BodyPadding(isMobile: true, child: child),
+                ),
+              ),
+            ),
+            _DedicatedBottomBar(
+              navigationItems: navigationItems,
+              selectedIndex: state.currentIndex,
+              onSelected: (index) =>
+                  _handleToPage(navigationItems[index].label, ref),
+            ),
+          ],
+        ),
+      );
+    }
     return Material(
       color: SurfaceLevel.page.colorOf(context.colorScheme),
       child: Column(
@@ -132,6 +158,106 @@ class _HomeShell extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DedicatedBottomBar extends StatelessWidget {
+  const _DedicatedBottomBar({
+    required this.navigationItems,
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  static const barHeight = 60.0;
+
+  final List<NavigationItem> navigationItems;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
+    if (navigationItems.isEmpty) return const SizedBox.shrink();
+    return Material(
+      color: SurfaceLevel.card.colorOf(colorScheme),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: colorScheme.outlineVariant.withValues(alpha: .45),
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottomSafe),
+          child: SizedBox(
+            height: barHeight,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, item) in navigationItems.indexed)
+                  Expanded(
+                    child: _DedicatedBottomTab(
+                      glyph: item.glyph,
+                      label: item.label.label,
+                      selected: index == selectedIndex,
+                      onTap: () => onSelected(index),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DedicatedBottomTab extends StatelessWidget {
+  const _DedicatedBottomTab({
+    required this.glyph,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Glyph glyph;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final color = selected ? colorScheme.primary : colorScheme.onSurfaceVariant;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 2,
+          children: [
+            GlyphIcon(glyph, size: 22, color: color),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: dashboardTextStyle(
+                context,
+                size: 10,
+                height: 1.1,
+                weight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

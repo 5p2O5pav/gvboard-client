@@ -91,7 +91,10 @@ class Navigation implements NavigationPort {
       ),
     ];
     if (dedicatedClientBuild) {
-      items.removeWhere((item) => item.label == PageLabel.profiles);
+      items.removeWhere(
+        (item) =>
+            item.label == PageLabel.profiles || item.label == PageLabel.proxies,
+      );
     }
     return items;
   }

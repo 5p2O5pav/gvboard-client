@@ -4,6 +4,7 @@ import 'package:gvboard/providers/account.dart';
 import 'package:gvboard/pages/auth.dart';
 import 'package:gvboard/views/account.dart';
 import 'package:gvboard/views/store.dart';
+import 'package:gvboard/views/store_intent.dart';
 import 'package:gvboard/views/store_orders.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -110,6 +111,47 @@ void main() {
       tester.getTopLeft(find.text('订阅目标')).dy,
       lessThan(tester.getTopLeft(find.text('选择周期')).dy),
     );
+    verify(api.subscriptions).called(1);
+  });
+
+  testWidgets('renew intent opens the current plan purchase sheet', (
+    tester,
+  ) async {
+    addTearDown(() => storeRenewIntent.value = null);
+    final api = _Api();
+    when(api.plans).thenAnswer(
+      (_) async => [
+        {'id': 1, 'name': 'Demo', 'month_price': 1200, 'renew': 1},
+      ],
+    );
+    when(api.subscriptions).thenAnswer(
+      (_) async => [
+        const GvboardSubscription(
+          id: 5,
+          planId: 1,
+          planName: 'Demo',
+          name: 'Primary',
+          isPrimary: true,
+          transferEnable: 1024,
+          upload: 0,
+          download: 0,
+          deviceLimit: 3,
+          speedLimit: null,
+          expiredAt: null,
+          aliveIp: 1,
+          subscribeUrl: 'https://example.com/sub',
+          banned: false,
+          allowNewPeriod: true,
+        ),
+      ],
+    );
+    storeRenewIntent.value = const StoreRenewIntent(
+      planId: 1,
+      subscriptionId: 5,
+    );
+    await _pump(tester, _Account(api), const StoreView());
+    await tester.pumpAndSettle();
+    expect(find.text('选择周期'), findsOneWidget);
     verify(api.subscriptions).called(1);
   });
 

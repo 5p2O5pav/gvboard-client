@@ -196,7 +196,48 @@ static FlMethodResponse* handle_is_maximized(WindowPlugin* self,
   return success_bool(window != nullptr && gtk_window_is_maximized(window));
 }
 
+static FlMethodResponse* handle_set_fixed_size(WindowPlugin* self,
+                                               FlValue* args) {
+  double width, height;
+  if (!arg_double(args, "width", &width)) {
+    return bad_args_response("setFixedSize", "width");
+  }
+  if (!arg_double(args, "height", &height)) {
+    return bad_args_response("setFixedSize", "height");
+  }
+  GtkWindow* window = window_plugin_get_window(self);
+  if (window == nullptr) {
+    return not_ready_response();
+  }
+  self->fixed_size = true;
+  self->fixed_width = width;
+  self->fixed_height = height;
+  const gint w = static_cast<gint>(width);
+  const gint h = static_cast<gint>(height);
+  gtk_window_set_resizable(window, FALSE);
+  gtk_window_set_default_size(window, w, h);
+  if (gtk_widget_get_mapped(GTK_WIDGET(window))) {
+    gtk_window_resize(window, w, h);
+  }
+  GdkWindow* gdk_window = window_plugin_get_gdk_window(self);
+  if (gdk_window != nullptr) {
+    GdkGeometry hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.min_width = w;
+    hints.max_width = w;
+    hints.min_height = h;
+    hints.max_height = h;
+    gdk_window_set_geometry_hints(
+        gdk_window, &hints,
+        static_cast<GdkWindowHints>(GDK_HINT_MIN_SIZE | GDK_HINT_MAX_SIZE));
+  }
+  return success_null();
+}
+
 static FlMethodResponse* handle_maximize(WindowPlugin* self, FlValue*) {
+  if (self->fixed_size) {
+    return success_null();
+  }
   GtkWindow* window = window_plugin_get_window(self);
   if (window == nullptr) {
     return not_ready_response();
@@ -260,6 +301,9 @@ static FlMethodResponse* handle_set_full_screen(WindowPlugin* self,
   if (window == nullptr) {
     return not_ready_response();
   }
+  if (value && self->fixed_size) {
+    return success_null();
+  }
   if (value) {
     gtk_window_fullscreen(window);
   } else {
@@ -299,6 +343,10 @@ static FlMethodResponse* handle_set_bounds(WindowPlugin* self, FlValue* args) {
 
   double width, height;
   if (arg_double(args, "width", &width) && arg_double(args, "height", &height)) {
+    if (self->fixed_size) {
+      width = self->fixed_width;
+      height = self->fixed_height;
+    }
     gint w = static_cast<gint>(width);
     gint h = static_cast<gint>(height);
     if (gtk_widget_get_mapped(GTK_WIDGET(window))) {
@@ -336,6 +384,10 @@ static FlMethodResponse* handle_set_minimum_size(WindowPlugin* self,
     return bad_args_response("setMinimumSize", "height");
   }
 
+  if (self->fixed_size) {
+    width = self->fixed_width;
+    height = self->fixed_height;
+  }
   GdkWindow* gdk_window = window_plugin_get_gdk_window(self);
   if (gdk_window == nullptr) {
     return not_ready_response();
@@ -466,6 +518,7 @@ static const MethodEntry kMethods[] = {
     {"setBounds", handle_set_bounds},
     {"isPositionSupported", handle_is_position_supported},
     {"setMinimumSize", handle_set_minimum_size},
+    {"setFixedSize", handle_set_fixed_size},
     {"isAlwaysOnTop", handle_is_always_on_top},
     {"setAlwaysOnTop", handle_set_always_on_top},
     {"setTitleBarStyle", handle_set_title_bar_style},
@@ -530,7 +583,28 @@ static void on_window_hide(GtkWidget*, gpointer data) {
 
 static gboolean on_window_map_event(GtkWidget*, GdkEvent*,
                                     gpointer data) {
-  window_geometry_on_map_event(WINDOW_PLUGIN(data));
+  WindowPlugin* self = WINDOW_PLUGIN(data);
+  window_geometry_on_map_event(self);
+  if (self->fixed_size) {
+    GtkWindow* window = window_plugin_get_window(self);
+    GdkWindow* gdk_window = window_plugin_get_gdk_window(self);
+    if (window != nullptr && gdk_window != nullptr) {
+      const gint w = static_cast<gint>(self->fixed_width);
+      const gint h = static_cast<gint>(self->fixed_height);
+      gtk_window_set_resizable(window, FALSE);
+      gtk_window_set_default_size(window, w, h);
+      gtk_window_resize(window, w, h);
+      GdkGeometry hints;
+      memset(&hints, 0, sizeof(hints));
+      hints.min_width = w;
+      hints.max_width = w;
+      hints.min_height = h;
+      hints.max_height = h;
+      gdk_window_set_geometry_hints(
+          gdk_window, &hints,
+          static_cast<GdkWindowHints>(GDK_HINT_MIN_SIZE | GDK_HINT_MAX_SIZE));
+    }
+  }
   return FALSE;
 }
 
@@ -561,6 +635,15 @@ static gboolean on_window_state_event(GtkWidget*,
     if (!(event->new_window_state & GDK_WINDOW_STATE_FOCUSED) &&
         elapsed < kMinimizeFocusLossWindow) {
       send_lifecycle_hidden(self);
+    }
+  }
+  if (self->fixed_size &&
+      (event->new_window_state & GDK_WINDOW_STATE_MAXIMIZED)) {
+    GtkWindow* window = window_plugin_get_window(self);
+    if (window != nullptr) {
+      gtk_window_unmaximize(window);
+      gtk_window_resize(window, static_cast<gint>(self->fixed_width),
+                        static_cast<gint>(self->fixed_height));
     }
   }
   if (event->changed_mask & GDK_WINDOW_STATE_MAXIMIZED) {

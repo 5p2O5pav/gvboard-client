@@ -17,6 +17,9 @@ struct _WindowPlugin {
   FlMethodChannel* channel;
   bool prevent_close;
   bool always_on_top;
+  bool fixed_size;
+  double fixed_width;
+  double fixed_height;
   gint64 minimize_requested_at;
   gulong window_signal_ids[8];
   guint window_signal_count;

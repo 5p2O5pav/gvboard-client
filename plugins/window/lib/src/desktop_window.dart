@@ -181,6 +181,15 @@ class DesktopWindow {
     });
   }
 
+  /// Locks the window to one size: disables resizing, maximizing and
+  /// fullscreen, and keeps later size requests at this size.
+  Future<void> setFixedSize(Size size) {
+    return _call('setFixedSize', {
+      'width': size.width,
+      'height': size.height,
+    });
+  }
+
   Future<bool> isAlwaysOnTop() => _invoke<bool>('isAlwaysOnTop');
 
   Future<void> setAlwaysOnTop(bool value) {

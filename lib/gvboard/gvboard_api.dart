@@ -253,6 +253,49 @@ class GvboardApi {
     return result.toString();
   }
 
+  Future<GvboardNotice> notice(int id) async {
+    return GvboardNotice.fromJson(
+      await _request<Map<String, dynamic>>('/user/notices/$id', method: 'GET'),
+    );
+  }
+
+  Future<List<GvboardNotice>> notices({
+    int pageSize = 100,
+    int maxPages = 5,
+  }) async {
+    final result = <GvboardNotice>[];
+    var current = 1;
+    var total = 0;
+    do {
+      final data = await _request<Map<String, dynamic>>(
+        '/user/notices',
+        method: 'GET',
+        data: {'current': current, 'page_size': pageSize.clamp(1, 100)},
+      );
+      final rawList = data['list'];
+      final list = rawList is List ? rawList : const [];
+      for (final item in list) {
+        if (item is Map) {
+          result.add(GvboardNotice.fromJson(item.cast<String, dynamic>()));
+        }
+      }
+      total = (data['total'] as num?)?.toInt() ?? result.length;
+      current++;
+    } while (result.length < total && current <= maxPages);
+    return result;
+  }
+
+  Future<Map<String, dynamic>?> plan(int id) async {
+    try {
+      return await _request<Map<String, dynamic>?>(
+        '/user/plans/$id',
+        method: 'GET',
+      );
+    } on GvboardApiException {
+      return null;
+    }
+  }
+
   Future<List<Map<String, dynamic>>> plans() async {
     final data = await _request<List<dynamic>>('/user/plans', method: 'GET');
     return data.whereType<Map<String, dynamic>>().toList();

@@ -10,6 +10,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'dedicated_dashboard.dart';
 import 'edit.dart';
 import 'layout.dart';
 import 'style.dart';
@@ -46,6 +47,9 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
 
   @override
   Widget build(BuildContext context) {
+    if (dedicatedClientBuild) {
+      return const DedicatedDashboardView();
+    }
     final platform = widget.platform ?? SupportPlatform.currentPlatform;
     final viewSize = ref.watch(viewSizeProvider);
     final sideWidth = ref.watch(sideWidthProvider);

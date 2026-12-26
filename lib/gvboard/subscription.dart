@@ -15,6 +15,7 @@ class GvboardSubscription {
     required this.subscribeUrl,
     required this.banned,
     required this.allowNewPeriod,
+    this.resetDay,
   });
 
   final int id;
@@ -33,11 +34,24 @@ class GvboardSubscription {
   final bool banned;
   final bool allowNewPeriod;
 
+  /// Days until the next traffic reset; null when the subscription does not
+  /// reset (one-time plans, expired subscriptions, or reset disabled).
+  final int? resetDay;
+
+  bool get isUnlimitedTime => expiredAt == null || expiredAt! <= 0;
+
   bool get isExpired =>
-      expiredAt != null &&
+      !isUnlimitedTime &&
       DateTime.fromMillisecondsSinceEpoch(
         expiredAt! * 1000,
       ).isBefore(DateTime.now());
+
+  int get usedTraffic => upload + download;
+
+  int get remainingTraffic {
+    final left = transferEnable - usedTraffic;
+    return left < 0 ? 0 : left;
+  }
 
   factory GvboardSubscription.fromJson(Map<String, dynamic> json) {
     final plan = json['plan'];
@@ -60,12 +74,13 @@ class GvboardSubscription {
       subscribeUrl: json['subscribe_url'] as String? ?? '',
       banned: json['banned'] == true,
       allowNewPeriod: json['allow_new_period'] != false,
+      resetDay: (json['reset_day'] as num?)?.toInt(),
     );
   }
 
   Map<String, dynamic> toJson() => {
     'id': id,
-    'plan': planId == null ? null : {'id': planId, 'name': name},
+    'plan': planId == null ? null : {'id': planId, 'name': planName ?? name},
     'name': name,
     'is_primary': isPrimary,
     'transfer_enable': transferEnable,
@@ -78,5 +93,6 @@ class GvboardSubscription {
     'subscribe_url': subscribeUrl,
     'banned': banned,
     'allow_new_period': allowNewPeriod,
+    'reset_day': resetDay,
   };
 }

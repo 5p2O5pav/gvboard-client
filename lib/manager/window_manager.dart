@@ -75,7 +75,7 @@ class _WindowContainerState extends ConsumerState<WindowManager>
   }
 
   void _onAccountStateChanged() {
-    if (!system.isWindows) return;
+    if (!system.isWindows || dedicatedClientBuild) return;
     final account = _accountController;
     if (account == null) return;
     if (!account.state.isReady && !_authWindowApplied) {
@@ -460,7 +460,9 @@ class _WindowHeaderState extends ConsumerState<WindowHeader> {
       height: kHeaderHeight,
       backdropOpacity: backdropOpacity,
       onDragStart: desktopWindow.startDragging,
-      onDoubleTap: caption.toggleMaximized,
+      onDoubleTap: () {
+        if (!dedicatedClientBuild) caption.toggleMaximized();
+      },
       title: system.isMacOS ? const Text(appName) : null,
       actions: system.isMacOS
           ? null
@@ -594,35 +596,37 @@ class WindowHeaderActions extends StatelessWidget {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AspectRatio(
-              aspectRatio: 1,
-              child: IconButton(
-                tooltip: state.isPinned
-                    ? appLocalizations.unpinWindow
-                    : appLocalizations.pinWindow,
-                style: const ButtonStyle(
-                  shape: WidgetStatePropertyAll(CircleBorder()),
-                  minimumSize: WidgetStatePropertyAll(Size.zero),
-                  maximumSize: WidgetStatePropertyAll(Size.infinite),
-                  iconSize: WidgetStatePropertyAll(pinIconSize),
-                ),
-                onPressed: onPin,
-                icon: AnimatedGlyph(
-                  glyph: AppGlyphs.pin,
-                  filled: state.isPinned,
+            if (!dedicatedClientBuild)
+              AspectRatio(
+                aspectRatio: 1,
+                child: IconButton(
+                  tooltip: state.isPinned
+                      ? appLocalizations.unpinWindow
+                      : appLocalizations.pinWindow,
+                  style: const ButtonStyle(
+                    shape: WidgetStatePropertyAll(CircleBorder()),
+                    minimumSize: WidgetStatePropertyAll(Size.zero),
+                    maximumSize: WidgetStatePropertyAll(Size.infinite),
+                    iconSize: WidgetStatePropertyAll(pinIconSize),
+                  ),
+                  onPressed: onPin,
+                  icon: AnimatedGlyph(
+                    glyph: AppGlyphs.pin,
+                    filled: state.isPinned,
+                  ),
                 ),
               ),
-            ),
             IconButton(
               tooltip: appLocalizations.minimize,
               onPressed: onMinimize,
               icon: const CaptionIcon(CaptionGlyph.minimize),
             ),
-            IconButton(
-              tooltip: maximizeTooltip,
-              onPressed: onMaximize,
-              icon: CaptionIcon(maximizeGlyph),
-            ),
+            if (!dedicatedClientBuild)
+              IconButton(
+                tooltip: maximizeTooltip,
+                onPressed: onMaximize,
+                icon: CaptionIcon(maximizeGlyph),
+              ),
             IconButton(
               tooltip: appLocalizations.close,
               style: ButtonStyle(

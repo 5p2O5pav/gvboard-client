@@ -28,6 +28,38 @@ void main() {
     expect(subscription.isExpired, isFalse);
   });
 
+  test('reads reset countdown and detects unlimited-time plans', () {
+    final timed = GvboardSubscription.fromJson({
+      'id': 1,
+      'expired_at': 4102444800,
+      'reset_day': 12,
+    });
+    final unlimited = GvboardSubscription.fromJson({
+      'id': 2,
+      'expired_at': null,
+      'reset_day': null,
+    });
+    expect(timed.resetDay, 12);
+    expect(timed.isUnlimitedTime, isFalse);
+    expect(unlimited.isUnlimitedTime, isTrue);
+    expect(unlimited.isExpired, isFalse);
+    expect(
+      GvboardSubscription.fromJson(unlimited.toJson()).isUnlimitedTime,
+      isTrue,
+    );
+
+    final notice = GvboardNotice.fromJson({
+      'id': 3,
+      'title': '公告',
+      'content': '**更新**',
+      'img_url': null,
+      'tags': ['置顶'],
+      'created_at': 100,
+    });
+    expect(notice.title, '公告');
+    expect(notice.tags, ['置顶']);
+  });
+
   test('round trips cached subscription data', () {
     final subscription = GvboardSubscription.fromJson({
       'id': 7,

@@ -102,3 +102,53 @@ TextTheme _onAppScale(TextTheme theme) => theme.copyWith(
   labelMedium: AppTextStyle.caption1._on(theme.labelMedium, emphasized: true),
   labelSmall: AppTextStyle.caption2._on(theme.labelSmall, emphasized: true),
 );
+
+/// Dashboard components use a tighter type scale than the page slots.
+TextStyle dashboardTextStyle(
+  BuildContext context, {
+  required double size,
+  FontWeight weight = FontWeight.w400,
+  double? height,
+  Color? color,
+  List<FontFeature>? fontFeatures,
+  Color? backgroundColor,
+  TextDecoration? decoration,
+  Color? decorationColor,
+  String? fontFamily,
+  FontStyle? fontStyle,
+}) {
+  return AppTextStyle.custom(
+    context,
+    size: size,
+    leading: size * (height ?? 1.15),
+    weight: weight,
+  ).copyWith(
+    color: color,
+    fontFeatures: fontFeatures,
+    backgroundColor: backgroundColor,
+    decoration: decoration,
+    decorationColor: decorationColor,
+    fontFamily: fontFamily,
+    fontStyle: fontStyle,
+  );
+}
+
+TextStyle dashboardSpanStyle({
+  double? size,
+  FontWeight? weight,
+  FontStyle? fontStyle,
+  Color? color,
+  Color? backgroundColor,
+  TextDecoration? decoration,
+  Color? decorationColor,
+  String? fontFamily,
+}) => TextStyle(
+  fontSize: size,
+  fontWeight: weight,
+  fontStyle: fontStyle,
+  color: color,
+  backgroundColor: backgroundColor,
+  decoration: decoration,
+  decorationColor: decorationColor,
+  fontFamily: fontFamily,
+);

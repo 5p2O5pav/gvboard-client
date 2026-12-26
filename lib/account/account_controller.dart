@@ -150,6 +150,7 @@ class AccountController extends ValueNotifier<AccountState> {
       subscribeUrl: url,
       banned: existing.banned,
       allowNewPeriod: existing.allowNewPeriod,
+      resetDay: existing.resetDay,
     );
     _subscriptions = [
       for (final current in _subscriptions)
