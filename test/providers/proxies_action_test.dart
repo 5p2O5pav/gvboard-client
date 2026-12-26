@@ -879,6 +879,62 @@ void main() {
     );
   });
 
+  group('delayTestStartupGroup', () {
+    test('tests the visible main group and skips hidden info nodes', () async {
+      when(
+        () => core.asyncTestTcpDelay('HK-01', any()),
+      ).thenAnswer((_) async => const Delay(name: 'HK-01', url: '', value: 80));
+      when(() => core.asyncTestDelay(_testUrl, 'JP-01', any())).thenAnswer(
+        (_) async => const Delay(name: 'JP-01', url: _testUrl, value: 200),
+      );
+      const group = Group(
+        type: GroupType.Selector,
+        name: '节点选择',
+        hidden: false,
+        all: [
+          Proxy(name: '剩余流量：1GB', type: 'Vmess'),
+          Proxy(name: 'HK-01', type: 'ss'),
+          Proxy(name: 'JP-01', type: 'hysteria2'),
+          Proxy(name: '套餐到期：2027-01-01', type: 'Vmess'),
+        ],
+      );
+      final container = _delayContainer(buildContainer);
+      container
+          .read(patchClashConfigProvider.notifier)
+          .update((state) => state.copyWith(mode: Mode.rule));
+      container.read(groupsProvider.notifier).update((_) => const [group]);
+
+      await actionOf(container).delayTestStartupGroup();
+
+      expect(container.read(delayDataSourceProvider)[_testUrl]?['HK-01'], 80);
+      expect(container.read(delayDataSourceProvider)[_testUrl]?['JP-01'], 140);
+      verify(() => core.asyncTestTcpDelay('HK-01', any())).called(1);
+      verify(() => core.asyncTestDelay(_testUrl, 'JP-01', any())).called(1);
+      verifyNever(() => core.asyncTestDelay(any(), '剩余流量：1GB', any()));
+      verifyNever(() => core.asyncTestDelay(any(), '套餐到期：2027-01-01', any()));
+    });
+
+    test('does nothing when the main group is already being tested', () async {
+      const group = Group(
+        type: GroupType.Selector,
+        name: '节点选择',
+        hidden: false,
+        all: [Proxy(name: 'HK-01', type: 'ss')],
+      );
+      final container = _delayContainer(buildContainer);
+      container
+          .read(patchClashConfigProvider.notifier)
+          .update((state) => state.copyWith(mode: Mode.rule));
+      container.read(groupsProvider.notifier).update((_) => const [group]);
+      container.read(delayTestingGroupsProvider.notifier).start('节点选择');
+
+      await actionOf(container).delayTestStartupGroup();
+
+      verifyNever(() => core.asyncTestTcpDelay(any(), any()));
+      verifyNever(() => core.asyncTestDelay(any(), any(), any()));
+    });
+  });
+
   group('updateProvider', () {
     test(
       'stores the refreshed provider and clears the updating flag',

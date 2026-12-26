@@ -69,6 +69,8 @@ class ApplicationState extends ConsumerState<Application> {
   String _lastSubscriptionSignature = '';
   bool _syncingGvboardSubscriptions = false;
   bool _syncGvboardSubscriptionsAgain = false;
+  bool _startupPhase = true;
+  bool _startupAccountDirty = false;
   bool _preHasVpn = false;
   // Windows can only watch SIGINT and SIGHUP.
   final _terminateSignals = system.isDesktop && !system.isWindows
@@ -100,7 +102,7 @@ class ApplicationState extends ConsumerState<Application> {
     _lastSelectedSubscriptionId = account.selectedSubscriptionId;
     _lastSubscriptionSignature = _subscriptionSignature(account);
     account.addListener(_onGvboardAccountChanged);
-    unawaited(_syncGvboardSubscriptions());
+    unawaited(_runStartupAutoUpdateAndTest());
   }
 
   void _onGvboardAccountChanged() {
@@ -114,14 +116,102 @@ class ApplicationState extends ConsumerState<Application> {
     _lastSubscriptionSignature = _subscriptionSignature(account);
     if (identical(_lastAccountState, account.state)) {
       if (selectionChanged || subscriptionChanged) {
-        unawaited(_syncGvboardSubscriptions());
+        _triggerGvboardAccountSync();
       }
       return;
     }
     _lastAccountState = account.state;
     if (account.state.status == AccountStatus.online &&
         !identical(_syncedGvboardApi, account.api)) {
-      unawaited(_syncGvboardSubscriptions());
+      _triggerGvboardAccountSync();
+    }
+  }
+
+  void _triggerGvboardAccountSync() {
+    if (_startupPhase) {
+      _startupAccountDirty = true;
+      return;
+    }
+    unawaited(_syncGvboardSubscriptions());
+  }
+
+  Future<AccountState> _waitForAccountSettled(AccountController account) async {
+    await account.initialOnlineAttempt.timeout(
+      const Duration(seconds: 60),
+      onTimeout: () {},
+    );
+    return account.state;
+  }
+
+  Future<void> _runStartupAutoUpdateAndTest() async {
+    try {
+      final account = ref.read(accountProvider);
+      final state = await _waitForAccountSettled(account);
+      if (!mounted) return;
+      if (state.status == AccountStatus.online) {
+        _startupAccountDirty = false;
+        await _syncGvboardSubscriptions();
+        _startupAccountDirty = false;
+        if (!dedicatedClientBuild) {
+          await ref.read(profilesActionProvider.notifier).autoUpdateProfiles();
+        }
+      } else if (state.status == AccountStatus.offline) {
+        // Offline startup keeps the cached profile and skips auto updating.
+      } else {
+        return;
+      }
+      if (!mounted || !dedicatedClientBuild) return;
+      if (!await _waitForCoreAndGroups()) return;
+      if (!mounted) return;
+      await ref.read(proxiesActionProvider.notifier).delayTestStartupGroup();
+    } on Object catch (error) {
+      commonPrint.log(
+        'startup auto update/test failed: $error',
+        logLevel: LogLevel.warning,
+      );
+    } finally {
+      _startupPhase = false;
+      final dirty = _startupAccountDirty;
+      _startupAccountDirty = false;
+      if (dirty && mounted) {
+        unawaited(_syncGvboardSubscriptions());
+      }
+    }
+  }
+
+  Future<bool> _waitForCoreAndGroups() async {
+    final deadline = DateTime.now().add(const Duration(seconds: 15));
+    while (mounted && DateTime.now().isBefore(deadline)) {
+      final connected = ref.read(coreStatusProvider) == CoreStatus.connected;
+      final groups = ref.read(groupsProvider);
+      if (connected && groups.isNotEmpty) return true;
+      if (connected &&
+          ref.read(currentProfileProvider) == null &&
+          groups.isEmpty) {
+        return false;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    return false;
+  }
+
+  Future<void> _applyProfileForSync() async {
+    debouncer.cancel(FunctionTag.applyProfile);
+    try {
+      final applied = await ref
+          .read(setupActionProvider.notifier)
+          .applyProfile(force: true, silence: true);
+      if (!applied) {
+        commonPrint.log(
+          'GVBoard subscription apply failed',
+          logLevel: LogLevel.warning,
+        );
+      }
+    } on Object catch (error) {
+      commonPrint.log(
+        'GVBoard subscription apply failed: $error',
+        logLevel: LogLevel.warning,
+      );
     }
   }
 
@@ -162,20 +252,44 @@ class ApplicationState extends ConsumerState<Application> {
         final profile =
             existing?.copyWith(url: url, autoUpdate: true) ??
             Profile.normal(label: label, url: url);
-        ref.read(profilesActionProvider.notifier).putProfile(profile);
+        final needsDownload = needsSubscriptionProfileDownload(
+          existing,
+          url: url,
+        );
+        if (!needsDownload) {
+          ref.read(profilesProvider.notifier).put(profile);
+          if (ref.read(currentProfileIdProvider) != profile.id) {
+            ref.read(currentProfileIdProvider.notifier).value = profile.id;
+            await _applyProfileForSync();
+          }
+          return;
+        }
         try {
           await ref
               .read(profilesActionProvider.notifier)
               .updateProfile(profile);
-          await account.fetchSubscription(item.id);
-          ref.read(currentProfileIdProvider.notifier).value = profile.id;
-          ref
-              .read(setupActionProvider.notifier)
-              .applyProfileDebounce(silence: true);
-          return;
-        } on Object {
+        } on Object catch (error) {
+          commonPrint.log(
+            'GVBoard subscription update failed: $error',
+            logLevel: LogLevel.warning,
+          );
+          if (existing != null) {
+            ref.read(profilesProvider.notifier).put(existing);
+            return;
+          }
           continue;
         }
+        ref.read(currentProfileIdProvider.notifier).value = profile.id;
+        await _applyProfileForSync();
+        try {
+          await account.fetchSubscription(item.id);
+        } on Object catch (error) {
+          commonPrint.log(
+            'GVBoard subscription metadata refresh failed: $error',
+            logLevel: LogLevel.warning,
+          );
+        }
+        return;
       }
     } on Object catch (error) {
       commonPrint.log(

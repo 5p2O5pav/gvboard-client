@@ -31,12 +31,18 @@ class AccountController extends ValueNotifier<AccountState> {
   Future<GvboardUserStat>? _dashboardStatFuture;
   String? _dashboardStatEmail;
   int? _selectedSubscriptionId;
+  final Completer<void> _initialOnlineAttempt = Completer<void>();
 
   AccountState get state => value;
   OssConfig? get oss => value.oss;
   GvboardApi? get api => _api;
   List<GvboardSubscription> get subscriptions => _subscriptions;
   int? get selectedSubscriptionId => _selectedSubscriptionId;
+
+  /// Finishes when the cold-start background restore has reached a final
+  /// online/offline/expired/auth state, so startup work can decide whether an
+  /// automatic update is possible.
+  Future<void> get initialOnlineAttempt => _initialOnlineAttempt.future;
 
   Future<GvboardUserStat> dashboardStat() async {
     final credentials = await _credentials.read();
@@ -222,8 +228,8 @@ class AccountController extends ValueNotifier<AccountState> {
   Future<void> initialize() async {
     if (_initialized) return;
     _initialized = true;
-    final credentials = await _credentials.read();
     try {
+      final credentials = await _credentials.read();
       // Restore local state first while refreshing OSS in the background.
       _configs = await _ossRepository.loadCached();
       if (_configs.isEmpty) {
@@ -237,6 +243,7 @@ class AccountController extends ValueNotifier<AccountState> {
         _setState(
           AccountState(status: AccountStatus.unauthenticated, oss: config),
         );
+        _completeInitialOnlineAttempt();
         unawaited(_refreshOss());
         return;
       }
@@ -258,6 +265,13 @@ class AccountController extends ValueNotifier<AccountState> {
       _setState(
         AccountState(status: AccountStatus.unauthenticated, error: '$error'),
       );
+      _completeInitialOnlineAttempt();
+    }
+  }
+
+  void _completeInitialOnlineAttempt() {
+    if (!_initialOnlineAttempt.isCompleted) {
+      _initialOnlineAttempt.complete();
     }
   }
 
@@ -346,6 +360,7 @@ class AccountController extends ValueNotifier<AccountState> {
         }
       } finally {
         _onlineAttemptActive = false;
+        _completeInitialOnlineAttempt();
       }
     });
   }

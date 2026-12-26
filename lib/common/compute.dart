@@ -203,3 +203,73 @@ bool isDedicatedInfoProxy(String name) {
   final trimmed = name.trim();
   return _dedicatedInfoProxyKeywords.any(trimmed.contains);
 }
+
+/// Built-in outbounds the UI never offers while global mode is selected.
+/// They stay in the core config; this only filters the frontend.
+const hiddenGlobalProxyNames = {'DIRECT', 'REJECT', 'Gvboard'};
+
+bool isProfileAutoUpdateDue(Profile profile, {DateTime? now}) {
+  if (!profile.autoUpdate || profile.type != ProfileType.url) {
+    return false;
+  }
+  final last = profile.lastUpdateDate;
+  if (last == null) return true;
+  return !last.add(profile.autoUpdateDuration).isAfter(now ?? DateTime.now());
+}
+
+bool needsSubscriptionProfileDownload(
+  Profile? existing, {
+  required String url,
+  DateTime? now,
+}) {
+  if (existing == null ||
+      existing.url != url ||
+      existing.type != ProfileType.url) {
+    return true;
+  }
+  return isProfileAutoUpdateDue(existing.copyWith(autoUpdate: true), now: now);
+}
+
+/// The group the dedicated dashboard's floating node bar and lightning test
+/// target: the first visible group, or the first real group when none is
+/// marked visible.
+Group? mainDedicatedGroup({
+  required List<Group> visibleGroups,
+  required List<Group> allGroups,
+}) {
+  final visibleNames = {for (final group in visibleGroups) group.name};
+  for (final group in allGroups) {
+    if (visibleNames.contains(group.name)) return group;
+  }
+  for (final group in allGroups) {
+    if (group.name != GroupName.GLOBAL.name) return group;
+  }
+  return null;
+}
+
+/// Members the dedicated node picker shows, in the same order: hidden
+/// subscription info nodes and, in global mode, built-in outbounds are removed;
+/// fallback/auto groups stay at the top.
+List<Proxy> dedicatedSelectableProxies(
+  Group group, {
+  required bool globalMode,
+}) {
+  final members = group.all
+      .where(
+        (proxy) =>
+            !isDedicatedInfoProxy(proxy.name) &&
+            !(globalMode && hiddenGlobalProxyNames.contains(proxy.name)),
+      )
+      .toList();
+  int rank(Proxy proxy) => switch (proxy.name) {
+    '故障转移' => 0,
+    '自动选择' => 1,
+    _ => 2,
+  };
+  final indexed = members.indexed.toList()
+    ..sort((a, b) {
+      final byRank = rank(a.$2).compareTo(rank(b.$2));
+      return byRank != 0 ? byRank : a.$1.compareTo(b.$1);
+    });
+  return [for (final item in indexed) item.$2];
+}

@@ -32,10 +32,6 @@ GroupsState currentGroupsState(Ref ref) {
 
 const _hiddenDashboardGroupNames = {'自动选择', '故障转移'};
 
-/// Built-in outbounds the UI never offers while global mode is selected.
-/// They stay in the core config; this only filters the frontend.
-const hiddenGlobalProxyNames = {'DIRECT', 'REJECT', 'Gvboard'};
-
 Group _withoutSelection(Group group) {
   final all = group.all.any(_hasSelection)
       ? [

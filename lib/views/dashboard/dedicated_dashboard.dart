@@ -1331,17 +1331,10 @@ class _StartControl extends ConsumerWidget {
 // ---------------------------------------------------------------------------
 
 Group? _mainGroupOf(WidgetRef ref) {
-  final visibleNames = {
-    for (final group in ref.watch(currentGroupsStateProvider).value) group.name,
-  };
-  final all = ref.watch(groupsProvider);
-  for (final group in all) {
-    if (visibleNames.contains(group.name)) return group;
-  }
-  for (final group in all) {
-    if (group.name != GroupName.GLOBAL.name) return group;
-  }
-  return null;
+  return mainDedicatedGroup(
+    visibleGroups: ref.watch(currentGroupsStateProvider).value,
+    allGroups: ref.watch(groupsProvider),
+  );
 }
 
 class _NodeFloatingBar extends ConsumerStatefulWidget {
@@ -1721,15 +1714,7 @@ class _NodePickerSheetState extends ConsumerState<_NodePickerSheet> {
     final globalMode = ref.watch(
       patchClashConfigProvider.select((state) => state.mode == Mode.global),
     );
-    final entries = _orderedMembers(
-      group.all
-          .where(
-            (proxy) =>
-                !isDedicatedInfoProxy(proxy.name) &&
-                !(globalMode && hiddenGlobalProxyNames.contains(proxy.name)),
-          )
-          .toList(),
-    );
+    final entries = dedicatedSelectableProxies(group, globalMode: globalMode);
     final query = _query.trim().toLowerCase();
     final filtered = query.isEmpty
         ? entries
@@ -2132,21 +2117,6 @@ class _NodeFlag extends StatelessWidget {
       ),
     );
   }
-}
-
-List<Proxy> _orderedMembers(List<Proxy> members) {
-  int rank(Proxy proxy) => switch (proxy.name) {
-    '故障转移' => 0,
-    '自动选择' => 1,
-    _ => 2,
-  };
-  final list = List<Proxy>.of(members);
-  final indexed = list.indexed.toList()
-    ..sort((a, b) {
-      final byRank = rank(a.$2).compareTo(rank(b.$2));
-      return byRank != 0 ? byRank : a.$1.compareTo(b.$1);
-    });
-  return [for (final item in indexed) item.$2];
 }
 
 String _nodeSubtitle(Proxy proxy) {

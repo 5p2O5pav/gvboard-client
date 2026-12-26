@@ -490,4 +490,180 @@ void main() {
       expect(isDedicatedInfoProxy('香港 01 · IPLC'), isFalse);
     });
   });
+
+  group('automatic profile update due', () {
+    Profile profile({
+      DateTime? lastUpdateDate,
+      Duration interval = const Duration(days: 1),
+      bool autoUpdate = true,
+      ProfileType type = ProfileType.url,
+    }) => Profile(
+      id: 1,
+      type: type,
+      autoUpdate: autoUpdate,
+      autoUpdateDuration: interval,
+      lastUpdateDate: lastUpdateDate,
+    );
+
+    final now = DateTime(2026, 1, 2, 12);
+    test('missing last update is due immediately', () {
+      expect(isProfileAutoUpdateDue(profile(), now: now), isTrue);
+    });
+    test('a fresh profile is skipped until its interval passes', () {
+      expect(
+        isProfileAutoUpdateDue(
+          profile(lastUpdateDate: now.subtract(const Duration(hours: 23))),
+          now: now,
+        ),
+        isFalse,
+      );
+      expect(
+        isProfileAutoUpdateDue(
+          profile(lastUpdateDate: now.subtract(const Duration(hours: 24))),
+          now: now,
+        ),
+        isTrue,
+      );
+      expect(
+        isProfileAutoUpdateDue(
+          profile(lastUpdateDate: now.subtract(const Duration(hours: 25))),
+          now: now,
+        ),
+        isTrue,
+      );
+    });
+    test('disabled, non-url and zero intervals are handled', () {
+      expect(
+        isProfileAutoUpdateDue(
+          profile(
+            lastUpdateDate: now.subtract(const Duration(days: 2)),
+            autoUpdate: false,
+          ),
+          now: now,
+        ),
+        isFalse,
+      );
+      expect(
+        isProfileAutoUpdateDue(
+          profile(
+            lastUpdateDate: now.subtract(const Duration(days: 2)),
+            type: ProfileType.file,
+          ),
+          now: now,
+        ),
+        isFalse,
+      );
+      expect(
+        isProfileAutoUpdateDue(
+          profile(
+            lastUpdateDate: now.subtract(const Duration(seconds: 1)),
+            interval: Duration.zero,
+          ),
+          now: now,
+        ),
+        isTrue,
+      );
+    });
+
+    test('subscription sync downloads only when missing, changed, or due', () {
+      final fresh = profile(
+        lastUpdateDate: now.subtract(const Duration(hours: 1)),
+      );
+      expect(
+        needsSubscriptionProfileDownload(null, url: 'https://a', now: now),
+        isTrue,
+      );
+      expect(
+        needsSubscriptionProfileDownload(
+          fresh.copyWith(url: 'https://old'),
+          url: 'https://new',
+          now: now,
+        ),
+        isTrue,
+      );
+      expect(
+        needsSubscriptionProfileDownload(
+          fresh.copyWith(url: 'https://same'),
+          url: 'https://same',
+          now: now,
+        ),
+        isFalse,
+      );
+      expect(
+        needsSubscriptionProfileDownload(
+          fresh.copyWith(
+            url: 'https://same',
+            lastUpdateDate: now.subtract(const Duration(hours: 24)),
+          ),
+          url: 'https://same',
+          now: now,
+        ),
+        isTrue,
+      );
+    });
+  });
+
+  group('dedicated startup group helpers', () {
+    test('prefers a visible group and falls back past GLOBAL', () {
+      const global = Group(
+        type: GroupType.Selector,
+        name: 'GLOBAL',
+        all: [Proxy(name: 'hk', type: 'ss')],
+      );
+      const nodeGroup = Group(
+        type: GroupType.Selector,
+        name: '节点选择',
+        all: [Proxy(name: 'hk', type: 'ss')],
+      );
+      expect(
+        mainDedicatedGroup(
+          visibleGroups: const [nodeGroup],
+          allGroups: const [global, nodeGroup],
+        ),
+        nodeGroup,
+      );
+      expect(
+        mainDedicatedGroup(
+          visibleGroups: const [],
+          allGroups: const [global, nodeGroup],
+        ),
+        nodeGroup,
+      );
+      expect(
+        mainDedicatedGroup(visibleGroups: const [], allGroups: const [global]),
+        isNull,
+      );
+    });
+
+    test('filters info and global builtins and pins specials first', () {
+      const group = Group(
+        type: GroupType.Selector,
+        name: 'GLOBAL',
+        all: [
+          Proxy(name: '剩余流量：1GB', type: 'Vmess'),
+          Proxy(name: '香港 01', type: 'Shadowsocks'),
+          Proxy(name: 'DIRECT', type: 'Direct'),
+          Proxy(name: '自动选择', type: 'URLTest'),
+          Proxy(name: 'REJECT', type: 'Reject'),
+          Proxy(name: '故障转移', type: 'Fallback'),
+          Proxy(name: '套餐到期：2027-01-01', type: 'Vmess'),
+          Proxy(name: '日本 01', type: 'Shadowsocks'),
+        ],
+      );
+      expect(
+        dedicatedSelectableProxies(
+          group,
+          globalMode: true,
+        ).map((proxy) => proxy.name),
+        ['故障转移', '自动选择', '香港 01', '日本 01'],
+      );
+      expect(
+        dedicatedSelectableProxies(
+          group,
+          globalMode: false,
+        ).map((proxy) => proxy.name),
+        ['故障转移', '自动选择', '香港 01', 'DIRECT', 'REJECT', '日本 01'],
+      );
+    });
+  });
 }

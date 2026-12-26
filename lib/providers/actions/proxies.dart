@@ -358,6 +358,27 @@ class ProxiesAction extends _$ProxiesAction {
     }
   }
 
+  /// The startup auto test: tests the visible main group once, using the same
+  /// stagger and adaptive TCP/UDP policy as the node picker's lightning button.
+  Future<void> delayTestStartupGroup() async {
+    if (ref.read(delayTestingGroupsProvider).isNotEmpty) return;
+    final group = mainDedicatedGroup(
+      visibleGroups: ref.read(currentGroupsStateProvider).value,
+      allGroups: ref.read(groupsProvider),
+    );
+    if (group == null) return;
+    final entries = dedicatedSelectableProxies(
+      group,
+      globalMode: ref.read(patchClashConfigProvider).mode == Mode.global,
+    );
+    if (entries.isEmpty) return;
+    await delayTestGroupProxies(
+      group.name,
+      entries,
+      startInterval: const Duration(milliseconds: 100),
+    );
+  }
+
   List<_DelayTestTarget> _resolveDelayTestTargets(
     List<_DelayTestBatch> batches, {
     required bool adaptivePolicy,
