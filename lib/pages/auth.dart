@@ -54,13 +54,6 @@ class AuthGate extends ConsumerWidget {
                 end: 12,
                 child: _UpdateBanner(config: state.oss),
               ),
-              if (state.isOffline)
-                const PositionedDirectional(
-                  top: 8,
-                  start: 12,
-                  end: 12,
-                  child: _OfflineBanner(),
-                ),
             ],
           );
         }
@@ -102,42 +95,6 @@ class _UpdateBanner extends StatelessWidget {
           child: const Text('打开更新地址'),
         ),
       ],
-    );
-  }
-}
-
-class _OfflineBanner extends StatefulWidget {
-  const _OfflineBanner();
-
-  @override
-  State<_OfflineBanner> createState() => _OfflineBannerState();
-}
-
-class _OfflineBannerState extends State<_OfflineBanner> {
-  Timer? _timer;
-  bool _visible = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer(const Duration(seconds: 8), () {
-      if (mounted) setState(() => _visible = true);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_visible) return const SizedBox.shrink();
-    return const MaterialBanner(
-      content: Text('当前无法连接服务器，已进入离线模式。当前显示的是上次缓存的节点数据'),
-      leading: GlyphIcon(AppGlyphs.warning),
-      actions: [SizedBox.shrink()],
     );
   }
 }

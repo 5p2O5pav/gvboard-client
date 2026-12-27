@@ -60,9 +60,11 @@ class Application extends ConsumerStatefulWidget {
   ConsumerState<Application> createState() => ApplicationState();
 }
 
-class ApplicationState extends ConsumerState<Application> {
+class ApplicationState extends ConsumerState<Application>
+    with WidgetsBindingObserver {
   Timer? _autoUpdateProfilesTaskTimer;
   AccountController? _accountController;
+  ReconnectScheduler? _reconnectScheduler;
   AccountState? _lastAccountState;
   GvboardApi? _syncedGvboardApi;
   int? _lastSelectedSubscriptionId;
@@ -72,14 +74,21 @@ class ApplicationState extends ConsumerState<Application> {
   bool _startupPhase = true;
   bool _startupAccountDirty = false;
   bool _preHasVpn = false;
+  List<ConnectivityResult>? _lastConnectivity;
   // Windows can only watch SIGINT and SIGHUP.
   final _terminateSignals = system.isDesktop && !system.isWindows
       ? ProcessSignal.sigterm.watch()
       : null;
 
+  static bool _isForeground(AppLifecycleState? state) =>
+      state == null ||
+      state == AppLifecycleState.resumed ||
+      state == AppLifecycleState.inactive;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     SystemNavigator.setFrameworkHandlesBack(true);
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) async {
       if (globalState.navigatorKey.currentContext != null) {
@@ -102,6 +111,10 @@ class ApplicationState extends ConsumerState<Application> {
     _lastSelectedSubscriptionId = account.selectedSubscriptionId;
     _lastSubscriptionSignature = _subscriptionSignature(account);
     account.addListener(_onGvboardAccountChanged);
+    _reconnectScheduler = ReconnectScheduler(
+      account: account,
+      foreground: _isForeground(WidgetsBinding.instance.lifecycleState),
+    )..start();
     unawaited(_runStartupAutoUpdateAndTest());
   }
 
@@ -316,6 +329,17 @@ class ApplicationState extends ConsumerState<Application> {
     });
   }
 
+  static bool _sameConnectivity(
+    List<ConnectivityResult>? a,
+    List<ConnectivityResult> b,
+  ) {
+    if (a == null || a.length != b.length) return false;
+    for (final item in b) {
+      if (!a.contains(item)) return false;
+    }
+    return true;
+  }
+
   Future<void> _handleConnectivityChanged(
     List<ConnectivityResult> results,
   ) async {
@@ -335,9 +359,16 @@ class ApplicationState extends ConsumerState<Application> {
       }
     }
     _preHasVpn = hasVpn;
-    if (results.isNotEmpty) {
-      unawaited(ref.read(accountProvider).trySilentRelogin());
+    final changed = !_sameConnectivity(_lastConnectivity, results);
+    _lastConnectivity = List.of(results);
+    if (results.isNotEmpty && changed) {
+      _reconnectScheduler?.notifyNetworkAvailable();
     }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _reconnectScheduler?.setForeground(_isForeground(state));
   }
 
   @override
@@ -388,6 +419,9 @@ class ApplicationState extends ConsumerState<Application> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _reconnectScheduler?.dispose();
+    _reconnectScheduler = null;
     _accountController?.removeListener(_onGvboardAccountChanged);
     _autoUpdateProfilesTaskTimer?.cancel();
     super.dispose();

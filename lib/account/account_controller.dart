@@ -14,18 +14,22 @@ class AccountController extends ValueNotifier<AccountState> {
   AccountController({
     CredentialStore? credentials,
     OssRepository? ossRepository,
+    GvboardApi Function(OssConfig config)? apiFactory,
   }) : _credentials = credentials ?? CredentialStore(),
        _ossRepository = ossRepository ?? OssRepository(),
+       _apiFactory = apiFactory ?? GvboardApi.new,
        super(const AccountState(status: AccountStatus.loading));
 
   final CredentialStore _credentials;
   final OssRepository _ossRepository;
+  final GvboardApi Function(OssConfig config) _apiFactory;
   List<OssConfig> _configs = const [];
   GvboardApi? _api;
   bool _initialized = false;
-  bool _silentRetrying = false;
-  bool _silentRetryExhausted = false;
+  bool _disposed = false;
   bool _onlineAttemptActive = false;
+  int _sessionEpoch = 0;
+  Future<bool>? _reconnectFuture;
   Future<List<OssConfig>?>? _refreshingOssFuture;
   List<GvboardSubscription> _subscriptions = const [];
   Future<GvboardUserStat>? _dashboardStatFuture;
@@ -176,47 +180,132 @@ class AccountController extends ValueNotifier<AccountState> {
       oldPassword: oldPassword,
       newPassword: newPassword,
     );
+    _sessionEpoch++;
     await _credentials.updatePassword(newPassword);
     _api = null;
     _setState(
-      AccountState(status: AccountStatus.unauthenticated, oss: state.oss),
+      AccountState(
+        status: AccountStatus.unauthenticated,
+        oss: state.oss,
+        hasOssCache: state.hasOssCache,
+      ),
     );
   }
 
-  Future<void> trySilentRelogin() async {
-    if (_onlineAttemptActive ||
-        _silentRetrying ||
-        _silentRetryExhausted ||
-        !state.isOffline) {
-      return;
+  /// Reuses the same restore pipeline as cold start. Concurrent calls share
+  /// one in-flight attempt, so the retry button and the auto scheduler cannot
+  /// overlap.
+  Future<bool> reconnect({ReconnectTrigger trigger = ReconnectTrigger.manual}) {
+    final inFlight = _reconnectFuture;
+    if (inFlight != null) return inFlight;
+    if (_disposed) return Future.value(false);
+    if (state.status == AccountStatus.online) return Future.value(true);
+    if (!state.isOffline || state.syncing || _onlineAttemptActive) {
+      return Future.value(false);
     }
-    final config = oss;
-    final credentials = await _credentials.read();
-    if (config == null || credentials == null) return;
-    _silentRetrying = true;
-    try {
-      for (var attempt = 0; attempt < 3; attempt++) {
-        try {
-          final api = _createApi(config);
-          final result = await api
-              .login(credentials.email, credentials.password)
-              .timeout(const Duration(seconds: 30));
-          api.token = result.token;
-          final user = await api.userInfo().timeout(
-            const Duration(seconds: 30),
-          );
-          await _finishRestore(api, config, user, credentials);
-          return;
-        } on Object {
-          if (attempt < 2) {
-            await Future<void>.delayed(const Duration(milliseconds: 200));
-          }
-        }
+    final future = _doReconnect(trigger);
+    _reconnectFuture = future;
+    return future.whenComplete(() {
+      if (identical(_reconnectFuture, future)) {
+        _reconnectFuture = null;
       }
-    } finally {
-      _silentRetrying = false;
-      if (state.isOffline) _silentRetryExhausted = true;
+    });
+  }
+
+  Future<bool> _doReconnect(ReconnectTrigger trigger) async {
+    final config = oss;
+    if (config == null) return false;
+    final epoch = _sessionEpoch;
+    bool cancelled() => _disposed || epoch != _sessionEpoch;
+    _setState(
+      state.copyWith(
+        reconnect: ReconnectAttempt(
+          trigger: trigger,
+          stage: ReconnectStage.checkingSession,
+        ),
+      ),
+    );
+    final credentials = await _credentials.read();
+    if (cancelled()) return false;
+    if (credentials == null) {
+      _setState(
+        state.copyWith(
+          status: AccountStatus.offline,
+          reconnect: null,
+          syncing: false,
+        ),
+      );
+      return false;
     }
+
+    void onStage(ReconnectStage stage) {
+      if (cancelled()) return;
+      final current = value.reconnect;
+      if (current == null || current.stage == stage) return;
+      _setState(value.copyWith(reconnect: current.withStage(stage)));
+    }
+
+    if (credentials.token == null) {
+      onStage(ReconnectStage.signingIn);
+    }
+
+    try {
+      final initial = _configs.isNotEmpty
+          ? List<OssConfig>.of(_configs)
+          : <OssConfig>[config];
+      var restored = await _attemptAllOss(
+        initial,
+        credentials,
+        onStage: onStage,
+        isCancelled: cancelled,
+      );
+      if (cancelled()) return false;
+      if (restored) return true;
+      onStage(ReconnectStage.refreshingOss);
+      final refreshed = await _refreshOss();
+      if (cancelled()) return false;
+      if (refreshed != null) {
+        restored = await _attemptAllOss(
+          refreshed,
+          credentials,
+          onStage: onStage,
+          isCancelled: cancelled,
+        );
+        if (cancelled()) return false;
+      }
+      if (restored) return true;
+      _finishReconnectFailure(credentials);
+      return false;
+    } on Object {
+      if (cancelled()) return false;
+      _finishReconnectFailure(credentials);
+      return false;
+    }
+  }
+
+  void _finishReconnectFailure(
+    ({
+      String email,
+      String password,
+      String? token,
+      String? ossId,
+      String? apiId,
+      int? lastOnlineAt,
+    })
+    credentials,
+  ) {
+    if (_disposed) return;
+    final preferred = _configs.isEmpty
+        ? state.oss
+        : _preferredConfig(_configs, credentials.ossId);
+    _setState(
+      state.copyWith(
+        status: AccountStatus.offline,
+        oss: preferred,
+        reconnect: null,
+        syncing: false,
+      ),
+    );
   }
 
   GvboardApi requireApi() {
@@ -238,10 +327,15 @@ class AccountController extends ValueNotifier<AccountState> {
         _configs = await _ossRepository.loadBundledOrCached();
       }
       if (_configs.isEmpty) throw const FormatException('没有可用的 OSS 配置');
+      final hasOssCache = (await _ossRepository.loadCached()).isNotEmpty;
       final config = _preferredConfig(_configs, credentials?.ossId);
       if (credentials == null) {
         _setState(
-          AccountState(status: AccountStatus.unauthenticated, oss: config),
+          AccountState(
+            status: AccountStatus.unauthenticated,
+            oss: config,
+            hasOssCache: hasOssCache,
+          ),
         );
         _completeInitialOnlineAttempt();
         unawaited(_refreshOss());
@@ -258,6 +352,9 @@ class AccountController extends ValueNotifier<AccountState> {
           oss: config,
           user: cachedUser,
           error: canStartOffline ? '正在同步最新数据……' : null,
+          syncing: canStartOffline,
+          hasOssCache: hasOssCache,
+          lastOnlineAt: credentials.lastOnlineAt,
         ),
       );
       _startBackgroundSync(_configs, credentials);
@@ -305,18 +402,32 @@ class AccountController extends ValueNotifier<AccountState> {
   ) {
     if (_onlineAttemptActive) return;
     _onlineAttemptActive = true;
+    final epoch = _sessionEpoch;
+    bool cancelled() => _disposed || epoch != _sessionEpoch;
     final refresh = _refreshOss();
     Future<void>(() async {
       List<OssConfig>? refreshed;
       try {
-        var restored = await _attemptAllOss(initialConfigs, credentials);
+        var restored = await _attemptAllOss(
+          initialConfigs,
+          credentials,
+          isCancelled: cancelled,
+        );
+        if (cancelled()) return;
         if (!restored) {
           refreshed = await refresh;
+          if (cancelled()) return;
           if (refreshed != null) {
-            restored = await _attemptAllOss(refreshed, credentials);
+            restored = await _attemptAllOss(
+              refreshed,
+              credentials,
+              isCancelled: cancelled,
+            );
+            if (cancelled()) return;
           }
         } else {
           refreshed = await refresh;
+          if (cancelled()) return;
         }
         if (!restored && state.status != AccountStatus.online) {
           _setRestoreFailure(
@@ -324,35 +435,8 @@ class AccountController extends ValueNotifier<AccountState> {
             credentials,
           );
         }
-      } on GvboardApiException catch (error) {
-        if (_isAuthenticationError(error)) {
-          // A refreshed OSS may point to the current account service. Give it
-          // one chance before treating the saved credentials as invalid.
-          var authError = error;
-          refreshed ??= await refresh;
-          final latest = refreshed;
-          if (latest != null) {
-            try {
-              if (await _attemptAllOss(latest, credentials)) return;
-            } on GvboardApiException catch (refreshedError) {
-              authError = refreshedError;
-            }
-          }
-          _setState(
-            AccountState(
-              status: AccountStatus.unauthenticated,
-              oss: _preferredConfig(_configs, credentials.ossId),
-              error: '$authError',
-            ),
-          );
-        } else if (state.status != AccountStatus.online) {
-          _setRestoreFailure(
-            _preferredConfig(_configs, credentials.ossId),
-            credentials,
-          );
-        }
       } on Object {
-        if (state.status != AccountStatus.online) {
+        if (!cancelled() && state.status != AccountStatus.online) {
           _setRestoreFailure(
             _preferredConfig(_configs, credentials.ossId),
             credentials,
@@ -388,16 +472,8 @@ class AccountController extends ValueNotifier<AccountState> {
       final configs = await _ossRepository.refreshBundled();
       _configs = configs;
       final config = _preferredConfig(configs, state.oss?.ossId);
-      if (state.oss != config && state.status != AccountStatus.online) {
-        _setState(
-          AccountState(
-            status: state.status,
-            oss: config,
-            user: state.user,
-            error: state.error,
-            remainingSeconds: state.remainingSeconds,
-          ),
-        );
+      if (state.oss != config || !state.hasOssCache) {
+        _setState(state.copyWith(oss: config, hasOssCache: true));
       }
       return configs;
     } on Object {
@@ -433,6 +509,8 @@ class AccountController extends ValueNotifier<AccountState> {
         error: offlineAllowed
             ? '当前无法连接服务器，已进入离线模式。当前显示的是上次缓存的节点数据'
             : '登录状态已过期，请连接网络后重新登录',
+        hasOssCache: state.hasOssCache,
+        lastOnlineAt: credentials.lastOnlineAt,
       ),
     );
   }
@@ -522,8 +600,10 @@ class AccountController extends ValueNotifier<AccountState> {
       String? apiId,
       int? lastOnlineAt,
     })
-    credentials,
-  ) async {
+    credentials, {
+    void Function(ReconnectStage stage)? onStage,
+    bool Function()? isCancelled,
+  }) async {
     final ordered = [...configs]
       ..sort(
         (a, b) => a.ossId == credentials.ossId
@@ -533,10 +613,16 @@ class AccountController extends ValueNotifier<AccountState> {
             : 0,
       );
     for (final config in ordered) {
+      if (isCancelled?.call() ?? false) return false;
       try {
-        if (await _restoreOnline(config, credentials)) return true;
-      } on GvboardApiException catch (error) {
-        if (_isAuthenticationError(error)) rethrow;
+        if (await _restoreOnline(
+          config,
+          credentials,
+          onStage: onStage,
+          isCancelled: isCancelled,
+        )) {
+          return true;
+        }
       } on Object {
         continue;
       }
@@ -554,40 +640,64 @@ class AccountController extends ValueNotifier<AccountState> {
       String? apiId,
       int? lastOnlineAt,
     })
-    credentials,
-  ) async {
+    credentials, {
+    void Function(ReconnectStage stage)? onStage,
+    bool Function()? isCancelled,
+  }) async {
+    bool cancelled() => isCancelled?.call() ?? false;
     final api = _createApi(config)..selectApi(credentials.apiId);
     if (credentials.token != null) {
       api.token = credentials.token;
+      onStage?.call(ReconnectStage.checkingSession);
       try {
         final user = await api.userInfo().timeout(const Duration(seconds: 10));
-        await _finishRestore(api, config, user, credentials);
-        return true;
+        if (cancelled()) return false;
+        return await _finishRestore(
+          api,
+          config,
+          user,
+          credentials,
+          isCancelled: isCancelled,
+        );
       } on GvboardApiException catch (error) {
         if (_isAuthenticationError(error)) {
           api.token = null;
-        } else if (!await api.selectReachableApi()) {
-          throw const GvboardApiException('API 不可达');
+        } else {
+          onStage?.call(ReconnectStage.switchingApi);
+          if (!await api.selectReachableApi()) {
+            throw const GvboardApiException('API 不可达');
+          }
         }
       } on Object {
+        onStage?.call(ReconnectStage.switchingApi);
         if (!await api.selectReachableApi()) {
           throw const GvboardApiException('API 不可达');
         }
       }
     }
+    if (cancelled()) return false;
+    onStage?.call(ReconnectStage.signingIn);
     final result = await api
         .login(credentials.email, credentials.password, failover: false)
         .timeout(const Duration(seconds: 10));
+    if (cancelled()) return false;
     api.token = result.token;
+    onStage?.call(ReconnectStage.loadingUser);
     final user = await api.userInfo().timeout(const Duration(seconds: 10));
-    await _finishRestore(api, config, user, credentials);
-    return true;
+    if (cancelled()) return false;
+    return _finishRestore(
+      api,
+      config,
+      user,
+      credentials,
+      isCancelled: isCancelled,
+    );
   }
 
   Future<void> login(String email, String password) async {
     final config = oss;
     if (config == null) return;
-    _silentRetryExhausted = false;
+    _sessionEpoch++;
     _setState(AccountState(status: AccountStatus.authenticating, oss: config));
     Object? lastError;
     for (final candidate in _configs.isEmpty ? [config] : _configs) {
@@ -609,13 +719,14 @@ class AccountController extends ValueNotifier<AccountState> {
         }
         api.token = result.token;
         final user = await api.userInfo();
+        final now = DateTime.now().millisecondsSinceEpoch;
         await _credentials.save(
           email: email.trim(),
           password: password,
           token: result.token,
           ossId: candidate.ossId,
           apiId: api.currentApiId,
-          lastOnlineAt: DateTime.now().millisecondsSinceEpoch,
+          lastOnlineAt: now,
         );
         await _saveCachedUser(user);
         _setState(
@@ -623,6 +734,8 @@ class AccountController extends ValueNotifier<AccountState> {
             status: AccountStatus.online,
             oss: candidate,
             user: user,
+            hasOssCache: state.hasOssCache,
+            lastOnlineAt: now,
           ),
         );
         return;
@@ -656,7 +769,7 @@ class AccountController extends ValueNotifier<AccountState> {
   }) async {
     final config = oss;
     if (config == null) return;
-    _silentRetryExhausted = false;
+    _sessionEpoch++;
     final api = _createApi(config);
     final result = await api.register(
       email: email.trim(),
@@ -667,17 +780,24 @@ class AccountController extends ValueNotifier<AccountState> {
     if (result.token.isEmpty) throw const GvboardApiException('注册响应缺少 Token');
     api.token = result.token;
     final user = await api.userInfo();
+    final now = DateTime.now().millisecondsSinceEpoch;
     await _credentials.save(
       email: email.trim(),
       password: password,
       token: result.token,
       ossId: config.ossId,
       apiId: api.currentApiId,
-      lastOnlineAt: DateTime.now().millisecondsSinceEpoch,
+      lastOnlineAt: now,
     );
     await _saveCachedUser(user);
     _setState(
-      AccountState(status: AccountStatus.online, oss: config, user: user),
+      AccountState(
+        status: AccountStatus.online,
+        oss: config,
+        user: user,
+        hasOssCache: state.hasOssCache,
+        lastOnlineAt: now,
+      ),
     );
   }
 
@@ -699,7 +819,7 @@ class AccountController extends ValueNotifier<AccountState> {
     ).resetPassword(email: email.trim(), password: password, code: code.trim());
   }
 
-  Future<void> _finishRestore(
+  Future<bool> _finishRestore(
     GvboardApi api,
     OssConfig config,
     GvboardUserInfo user,
@@ -711,46 +831,70 @@ class AccountController extends ValueNotifier<AccountState> {
       String? apiId,
       int? lastOnlineAt,
     })
-    credentials,
-  ) async {
+    credentials, {
+    bool Function()? isCancelled,
+  }) async {
+    bool cancelled() => isCancelled?.call() ?? false;
+    if (cancelled()) return false;
+    final now = DateTime.now().millisecondsSinceEpoch;
     await _credentials.save(
       email: credentials.email,
       password: credentials.password,
       token: api.token ?? '',
       ossId: config.ossId,
       apiId: api.currentApiId,
-      lastOnlineAt: DateTime.now().millisecondsSinceEpoch,
+      lastOnlineAt: now,
     );
+    if (cancelled()) return false;
     await _saveCachedUser(user);
+    if (cancelled()) return false;
     _setState(
-      AccountState(status: AccountStatus.online, oss: config, user: user),
+      AccountState(
+        status: AccountStatus.online,
+        oss: config,
+        user: user,
+        hasOssCache: state.hasOssCache,
+        lastOnlineAt: now,
+      ),
     );
+    return true;
   }
 
   GvboardApi _createApi(OssConfig config) {
-    final api = GvboardApi(config);
+    final api = _apiFactory(config);
     _api = api;
     return api;
   }
 
+  /// Ends the signed-in session without touching cached OSS configuration or
+  /// cached profile/subscription data.
   Future<void> logout() async {
+    _sessionEpoch++;
     await _credentials.clear();
     _api = null;
-    _setState(AccountState(status: AccountStatus.unauthenticated, oss: oss));
+    _setState(
+      AccountState(
+        status: AccountStatus.unauthenticated,
+        oss: oss,
+        hasOssCache: state.hasOssCache,
+      ),
+    );
   }
 
   void clearError() {
     if (value.error == null) return;
-    value = AccountState(
-      status: value.status,
-      oss: value.oss,
-      user: value.user,
-      remainingSeconds: value.remainingSeconds,
-    );
+    value = value.copyWith(error: null);
   }
 
   void _setState(AccountState state) {
+    if (_disposed) return;
     value = state;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 
   bool _isAuthenticationError(GvboardApiException error) {

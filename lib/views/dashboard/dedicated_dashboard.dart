@@ -309,9 +309,18 @@ class _PlanSummaryCardState extends ConsumerState<_PlanSummaryCard> {
     ref.read(currentPageLabelProvider.notifier).toPage(PageLabel.store);
   }
 
+  void _retry() {
+    final account = _account;
+    if (account == null) return;
+    unawaited(account.reconnect(trigger: ReconnectTrigger.manual));
+  }
+
   @override
   Widget build(BuildContext context) {
     final account = ref.watch(accountProvider);
+    final hasNodeCache = ref.watch(
+      profilesProvider.select((profiles) => profiles.isNotEmpty),
+    );
     return ValueListenableBuilder<AccountState>(
       valueListenable: account,
       builder: (context, state, _) {
@@ -319,26 +328,425 @@ class _PlanSummaryCardState extends ConsumerState<_PlanSummaryCard> {
         final subscription =
             account.selectedSubscription ??
             (subscriptions.isEmpty ? null : subscriptions.first);
+        final Widget front;
         if (subscription == null) {
           final loading =
               state.status == AccountStatus.loading ||
               _loading ||
               (state.status == AccountStatus.online && !_requested);
-          return _EmptyPlanCard(loading: loading, onOpenStore: _openStore);
+          front = _EmptyPlanCard(loading: loading, onOpenStore: _openStore);
+        } else {
+          _ensureResetMethod(subscription.planId);
+          final online =
+              state.status == AccountStatus.online && !state.isOffline;
+          front = _PlanCardBody(
+            subscription: subscription,
+            resetTrafficMethod: subscription.planId == null
+                ? null
+                : _resetMethods[subscription.planId],
+            online: online,
+            onRenew: () => _renew(subscription, online: online),
+          );
         }
-        _ensureResetMethod(subscription.planId);
-        return _PlanCardBody(
-          subscription: subscription,
-          resetTrafficMethod: subscription.planId == null
-              ? null
-              : _resetMethods[subscription.planId],
-          online: state.status == AccountStatus.online && !state.isOffline,
-          onRenew: () => _renew(
-            subscription,
-            online: state.status == AccountStatus.online && !state.isOffline,
+        return _PlanFlipCard(
+          flipped: state.isOffline && !state.syncing,
+          front: front,
+          back: _OfflinePlanCard(
+            state: state,
+            hasNodeCache: hasNodeCache,
+            onRetry: _retry,
           ),
         );
       },
+    );
+  }
+}
+
+class _PlanFlipCard extends StatefulWidget {
+  const _PlanFlipCard({
+    required this.flipped,
+    required this.front,
+    required this.back,
+  });
+
+  final bool flipped;
+  final Widget front;
+  final Widget back;
+
+  @override
+  State<_PlanFlipCard> createState() => _PlanFlipCardState();
+}
+
+class _PlanFlipCardState extends State<_PlanFlipCard>
+    with SingleTickerProviderStateMixin {
+  static const _flipDuration = Duration(milliseconds: 460);
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: _flipDuration,
+    value: widget.flipped ? 1 : 0,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final duration = context.motionDuration(_flipDuration);
+    _controller.duration = duration;
+    if (duration == Duration.zero) {
+      _controller.value = widget.flipped ? 1 : 0;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _PlanFlipCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.flipped == oldWidget.flipped) return;
+    if (context.disableAnimations) {
+      _controller.value = widget.flipped ? 1 : 0;
+    } else if (widget.flipped) {
+      _controller.forward();
+    } else {
+      _controller.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final value = _controller.value;
+        final showBack = value >= .5;
+        final frontTransform = Matrix4.identity()
+          ..setEntry(3, 2, 0.001)
+          ..rotateY(value * math.pi);
+        final backTransform = Matrix4.identity()
+          ..setEntry(3, 2, 0.001)
+          ..rotateY((value - 1) * math.pi);
+        return Stack(
+          key: const ValueKey('plan-flip-card'),
+          clipBehavior: Clip.none,
+          children: [
+            IgnorePointer(
+              ignoring: showBack,
+              child: ExcludeSemantics(
+                excluding: showBack,
+                child: ExcludeFocus(
+                  excluding: showBack,
+                  child: Opacity(
+                    key: const ValueKey('plan-front-face'),
+                    opacity: showBack ? 0 : 1,
+                    child: Transform(
+                      alignment: Alignment.center,
+                      transform: frontTransform,
+                      child: widget.front,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: !showBack,
+                child: ExcludeSemantics(
+                  excluding: !showBack,
+                  child: ExcludeFocus(
+                    excluding: !showBack,
+                    child: Opacity(
+                      key: const ValueKey('plan-back-face'),
+                      opacity: showBack ? 1 : 0,
+                      child: Transform(
+                        alignment: Alignment.center,
+                        transform: backTransform,
+                        child: widget.back,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _OfflinePlanCard extends StatelessWidget {
+  const _OfflinePlanCard({
+    required this.state,
+    required this.hasNodeCache,
+    required this.onRetry,
+  });
+
+  final AccountState state;
+  final bool hasNodeCache;
+  final VoidCallback onRetry;
+
+  static String _stageLabel(ReconnectStage stage) => switch (stage) {
+    ReconnectStage.refreshingOss => '正在更新服务器配置…',
+    ReconnectStage.checkingSession => '正在验证登录状态…',
+    ReconnectStage.switchingApi => '正在切换可用线路…',
+    ReconnectStage.signingIn => '正在登录服务器…',
+    ReconnectStage.loadingUser => '正在同步账号信息…',
+  };
+
+  static String _buttonLabel(ReconnectTrigger trigger) => switch (trigger) {
+    ReconnectTrigger.auto => '正在自动重连…',
+    ReconnectTrigger.manual => '正在重新连接…',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = DashboardColors.of(context);
+    final colorScheme = context.colorScheme;
+    final attempt = state.reconnect;
+    final label = attempt != null ? _buttonLabel(attempt.trigger) : '重新连接';
+    final onPressed = attempt == null ? onRetry : null;
+    final leading = attempt != null
+        ? CommonCircleLoading(size: 14, color: colorScheme.onSurfaceVariant)
+        : const GlyphIcon(AppGlyphs.refresh, size: 14, fill: 1);
+    const message = '离线模式下，不影响使用之前缓存的节点';
+    final warn = colors.warn;
+
+    Widget buildButton({required bool expanded}) {
+      return SizedBox(
+        height: 30,
+        width: expanded ? double.infinity : null,
+        child: FilledButton(
+          onPressed: onPressed,
+          style: FilledButton.styleFrom(
+            padding: expanded
+                ? EdgeInsets.zero
+                : const EdgeInsets.symmetric(horizontal: 12),
+            shape: AppShape.all(12),
+            textStyle: dashboardTextStyle(
+              context,
+              size: 11,
+              weight: FontWeight.w700,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 5,
+            children: [leading, Text(label)],
+          ),
+        ),
+      );
+    }
+
+    final icon = Container(
+      width: 28,
+      height: 28,
+      decoration: ShapeDecoration(
+        color: warn.withValues(alpha: .12),
+        shape: AppShape.all(10),
+      ),
+      child: Center(child: GlyphIcon(AppGlyphs.wifiOff, size: 16, color: warn)),
+    );
+
+    final title = Text(
+      '离线模式',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: AppTextStyle.headline.of(context, emphasized: true),
+    );
+
+    final messageText = Text(
+      message,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: dashboardTextStyle(
+        context,
+        size: 11,
+        height: 1.3,
+        weight: FontWeight.w600,
+        color: colorScheme.onSurfaceVariant,
+      ),
+    );
+
+    final stageText = attempt == null
+        ? null
+        : Text(
+            _stageLabel(attempt.stage),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: dashboardTextStyle(
+              context,
+              size: 10.5,
+              height: 1.2,
+              weight: FontWeight.w600,
+              color: colorScheme.primary,
+            ),
+          );
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      decoration: ShapeDecoration(
+        color: colors.card,
+        shape: AppShape.all(28),
+        shadows: DashboardShadows.e1(context),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxHeight < 140;
+          if (compact) {
+            return Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    icon,
+                    const SizedBox(width: 8),
+                    Expanded(child: title),
+                    const SizedBox(width: 8),
+                    buildButton(expanded: false),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  message,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: dashboardTextStyle(
+                    context,
+                    size: 10.5,
+                    height: 1.2,
+                    weight: FontWeight.w600,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                if (stageText != null) ...[
+                  const SizedBox(height: 2),
+                  stageText,
+                ],
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  icon,
+                  const SizedBox(width: 8),
+                  Expanded(child: title),
+                ],
+              ),
+              const SizedBox(height: 4),
+              messageText,
+              const SizedBox(height: 6),
+              _OfflineInfoPanel(
+                hasOssCache: state.hasOssCache,
+                hasNodeCache: hasNodeCache,
+                lastOnlineAt: state.lastOnlineAt,
+              ),
+              const Spacer(),
+              if (stageText != null) ...[stageText, const SizedBox(height: 4)],
+              buildButton(expanded: true),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _OfflineInfoPanel extends StatelessWidget {
+  const _OfflineInfoPanel({
+    required this.hasOssCache,
+    required this.hasNodeCache,
+    required this.lastOnlineAt,
+  });
+
+  final bool hasOssCache;
+  final bool hasNodeCache;
+  final int? lastOnlineAt;
+
+  static String _formatLastOnline(int? timestamp) {
+    if (timestamp == null) return '—';
+    final time = DateTime.fromMillisecondsSinceEpoch(timestamp).toLocal();
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${time.year}-${two(time.month)}-${two(time.day)} '
+        '${two(time.hour)}:${two(time.minute)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = DashboardColors.of(context);
+    final colorScheme = context.colorScheme;
+    final labelStyle = dashboardTextStyle(
+      context,
+      size: 10.5,
+      height: 1.2,
+      weight: FontWeight.w600,
+      color: colorScheme.onSurfaceVariant,
+    );
+    final valueStyle = dashboardTextStyle(
+      context,
+      size: 10.5,
+      height: 1.2,
+      weight: FontWeight.w700,
+      fontFeatures: const [FontFeature.tabularFigures()],
+      color: colorScheme.onSurface,
+    );
+
+    Widget row(String label, Widget trailing) {
+      return Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: labelStyle,
+            ),
+          ),
+          trailing,
+        ],
+      );
+    }
+
+    Widget status(String key, bool cached) {
+      return Semantics(
+        label: cached ? '已缓存' : '未缓存',
+        child: GlyphIcon(
+          cached ? AppGlyphs.check : AppGlyphs.close,
+          key: ValueKey(key),
+          size: 12,
+          color: cached ? colors.ok : colorScheme.onSurfaceVariant,
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: ShapeDecoration(color: colors.tone, shape: AppShape.all(12)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          row('OSS 缓存', status('offline-oss-cache-status', hasOssCache)),
+          const SizedBox(height: 3),
+          row('节点缓存', status('offline-node-cache-status', hasNodeCache)),
+          const SizedBox(height: 3),
+          row(
+            '最后登录',
+            Text(
+              _formatLastOnline(lastOnlineAt),
+              key: const ValueKey('offline-last-login'),
+              style: valueStyle,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

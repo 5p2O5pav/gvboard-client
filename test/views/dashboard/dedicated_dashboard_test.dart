@@ -3,6 +3,7 @@ import 'package:gvboard/enum/enum.dart';
 import 'package:gvboard/gvboard/gvboard.dart';
 import 'package:gvboard/models/models.dart';
 import 'package:gvboard/providers/providers.dart';
+import 'package:gvboard/ui/icons/icons.dart';
 import 'package:gvboard/views/dashboard/dedicated_dashboard.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -13,11 +14,12 @@ import '../../helpers/test_app.dart';
 import '../../helpers/test_profiles.dart';
 
 class _Account extends AccountController {
-  _Account(this.items) {
-    value = const AccountState(status: AccountStatus.online);
+  _Account(this.items, {AccountState? state}) {
+    value = state ?? const AccountState(status: AccountStatus.online);
   }
 
   final List<GvboardSubscription> items;
+  final reconnectCalls = <ReconnectTrigger>[];
 
   @override
   List<GvboardSubscription> get subscriptions => items;
@@ -28,6 +30,12 @@ class _Account extends AccountController {
 
   @override
   Future<List<GvboardSubscription>> fetchSubscriptions() async => items;
+
+  @override
+  Future<bool> reconnect({ReconnectTrigger trigger = ReconnectTrigger.manual}) {
+    reconnectCalls.add(trigger);
+    return Future.value(false);
+  }
 }
 
 const _profile = Profile(id: 1, autoUpdateDuration: Duration.zero);
@@ -116,6 +124,8 @@ Future<void> _pump(
   EdgeInsets padding = EdgeInsets.zero,
   List<Override> extraOverrides = const [],
   Profile? profile,
+  List<Profile>? profiles,
+  bool settle = true,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -128,7 +138,7 @@ Future<void> _pump(
         ...extraOverrides,
         accountProvider.overrideWithValue(account),
         profilesProvider.overrideWith(
-          () => TestProfiles([profile ?? _profile]),
+          () => TestProfiles(profiles ?? [profile ?? _profile]),
         ),
         groupsProvider.overrideWithValue(groups),
         suspendProvider.overrideWithValue(false),
@@ -146,7 +156,12 @@ Future<void> _pump(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+  }
 }
 
 void main() {
@@ -443,6 +458,262 @@ void main() {
     expect(colorOf('901 ms'), const Color(0xFFC2410C));
     await setDelay(-1);
     expect(colorOf('超时'), const Color(0xFFB42318));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('confirmed offline flips the plan card to the offline face', (
+    tester,
+  ) async {
+    final lastOnline = DateTime(2026, 12, 26, 21, 3);
+    final account = _Account(
+      [_sub(expiredAt: null)],
+      state: AccountState(
+        status: AccountStatus.offline,
+        hasOssCache: true,
+        lastOnlineAt: lastOnline.millisecondsSinceEpoch,
+      ),
+    );
+    await _pump(tester, account);
+
+    expect(find.text('公告'), findsOneWidget);
+    expect(find.text('官网'), findsOneWidget);
+    expect(find.text('客服'), findsOneWidget);
+    expect(
+      tester
+          .widget<Opacity>(find.byKey(const ValueKey('plan-front-face')))
+          .opacity,
+      0,
+    );
+    expect(
+      tester
+          .widget<Opacity>(find.byKey(const ValueKey('plan-back-face')))
+          .opacity,
+      1,
+    );
+    expect(find.text('离线模式'), findsOneWidget);
+    expect(find.text('离线模式下，不影响使用之前缓存的节点'), findsOneWidget);
+    expect(find.text('OSS 缓存'), findsOneWidget);
+    expect(find.text('节点缓存'), findsOneWidget);
+    expect(find.text('最后登录'), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('offline-last-login')))
+          .data,
+      '2026-12-26 21:03',
+    );
+    expect(
+      tester
+          .widget<GlyphIcon>(
+            find.byKey(const ValueKey('offline-oss-cache-status')),
+          )
+          .glyph,
+      AppGlyphs.check,
+    );
+    expect(
+      tester
+          .widget<GlyphIcon>(
+            find.byKey(const ValueKey('offline-node-cache-status')),
+          )
+          .glyph,
+      AppGlyphs.check,
+    );
+    expect(find.text('重新连接'), findsOneWidget);
+
+    await tester.tap(find.text('重新连接'));
+    await tester.pump();
+    expect(account.reconnectCalls, [ReconnectTrigger.manual]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('offline info panel shows missing cache marks', (tester) async {
+    final account = _Account([
+      _sub(expiredAt: null),
+    ], state: const AccountState(status: AccountStatus.offline));
+    await _pump(tester, account, profiles: const []);
+
+    expect(find.text('OSS 缓存'), findsOneWidget);
+    expect(find.text('节点缓存'), findsOneWidget);
+    expect(find.text('最后登录'), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('offline-last-login')))
+          .data,
+      '—',
+    );
+    expect(
+      tester
+          .widget<GlyphIcon>(
+            find.byKey(const ValueKey('offline-oss-cache-status')),
+          )
+          .glyph,
+      AppGlyphs.close,
+    );
+    expect(
+      tester
+          .widget<GlyphIcon>(
+            find.byKey(const ValueKey('offline-node-cache-status')),
+          )
+          .glyph,
+      AppGlyphs.close,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('startup sync keeps the plan face until offline is confirmed', (
+    tester,
+  ) async {
+    final account = _Account(
+      [_sub(expiredAt: null)],
+      state: const AccountState(
+        status: AccountStatus.offline,
+        syncing: true,
+        error: '正在同步最新数据……',
+      ),
+    );
+    await _pump(tester, account);
+
+    expect(find.text('尊享年付'), findsOneWidget);
+    expect(
+      tester
+          .widget<Opacity>(find.byKey(const ValueKey('plan-front-face')))
+          .opacity,
+      1,
+    );
+    expect(
+      tester
+          .widget<Opacity>(find.byKey(const ValueKey('plan-back-face')))
+          .opacity,
+      0,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('auto reconnect shows its stage and disables the retry button', (
+    tester,
+  ) async {
+    final account = _Account(
+      [_sub(expiredAt: null)],
+      state: const AccountState(
+        status: AccountStatus.offline,
+        reconnect: ReconnectAttempt(
+          trigger: ReconnectTrigger.auto,
+          stage: ReconnectStage.checkingSession,
+        ),
+      ),
+    );
+    await _pump(tester, account, settle: false);
+
+    expect(find.text('离线模式'), findsOneWidget);
+    expect(find.text('离线模式下，不影响使用之前缓存的节点'), findsOneWidget);
+    expect(find.text('正在自动重连…'), findsOneWidget);
+    expect(find.text('正在验证登录状态…'), findsOneWidget);
+    final button = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, '正在自动重连…'),
+    );
+    expect(button.onPressed, isNull);
+    expect(find.text('重新连接'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('manual reconnect shows its own label and stage', (tester) async {
+    final account = _Account(
+      [_sub(expiredAt: null)],
+      state: const AccountState(
+        status: AccountStatus.offline,
+        reconnect: ReconnectAttempt(
+          trigger: ReconnectTrigger.manual,
+          stage: ReconnectStage.signingIn,
+        ),
+      ),
+    );
+    await _pump(tester, account, settle: false);
+
+    expect(find.text('离线模式下，不影响使用之前缓存的节点'), findsOneWidget);
+    expect(find.text('正在重新连接…'), findsOneWidget);
+    expect(find.text('正在登录服务器…'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reconnect failure stays on the back with the retry action', (
+    tester,
+  ) async {
+    final account = _Account([
+      _sub(expiredAt: null),
+    ], state: const AccountState(status: AccountStatus.offline));
+    await _pump(tester, account);
+
+    expect(find.text('离线模式'), findsOneWidget);
+    expect(find.text('离线模式下，不影响使用之前缓存的节点'), findsOneWidget);
+    expect(find.text('重新连接'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('offline flip keeps the card size and fits small screens', (
+    tester,
+  ) async {
+    final expiry = DateTime.now().add(const Duration(days: 30));
+    final account = _Account([
+      _sub(
+        expiredAt: expiry.millisecondsSinceEpoch ~/ 1000,
+        resetDay: 12,
+        used: 172 * 1024 * 1024 * 1024,
+      ),
+    ]);
+    await _pump(
+      tester,
+      account,
+      size: const Size(360, 696),
+      padding: const EdgeInsets.only(top: 24),
+    );
+    final card = find.byKey(const ValueKey('plan-flip-card'));
+    final onlineSize = tester.getSize(card);
+    final scrollable = tester.state<ScrollableState>(
+      find.byType(Scrollable).first,
+    );
+    expect(scrollable.position.maxScrollExtent, 0);
+
+    account.value = const AccountState(status: AccountStatus.offline);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(card), onlineSize);
+    expect(
+      tester
+          .widget<Opacity>(find.byKey(const ValueKey('plan-back-face')))
+          .opacity,
+      1,
+    );
+    expect(find.text('离线模式'), findsOneWidget);
+    expect(find.text('离线模式下，不影响使用之前缓存的节点'), findsOneWidget);
+    expect(scrollable.position.maxScrollExtent, 0);
+    expect(tester.takeException(), isNull);
+
+    account.value = const AccountState(status: AccountStatus.online);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(card), onlineSize);
+    expect(
+      tester
+          .widget<Opacity>(find.byKey(const ValueKey('plan-front-face')))
+          .opacity,
+      1,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('offline flip keeps the empty card size without overflow', (
+    tester,
+  ) async {
+    final account = _Account([]);
+    await _pump(tester, account);
+    final card = find.byKey(const ValueKey('plan-flip-card'));
+    final onlineSize = tester.getSize(card);
+
+    account.value = const AccountState(status: AccountStatus.offline);
+    await tester.pumpAndSettle();
+
+    expect(tester.getSize(card), onlineSize);
+    expect(find.text('离线模式'), findsOneWidget);
+    expect(find.text('离线模式下，不影响使用之前缓存的节点'), findsOneWidget);
+    expect(find.text('重新连接'), findsOneWidget);
+    expect(find.text('OSS 缓存'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
