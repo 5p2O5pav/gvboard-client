@@ -89,7 +89,10 @@ class AccountController extends ValueNotifier<AccountState> {
         await preferences.setString(key, jsonEncode(stat.toJson()));
         return stat;
       } on Object {
+        // 重置邮箱缓存，保证下次调用会重新发起请求，而不是对已置空的
+        // _dashboardStatFuture 使用 `!` 断言抛出 TypeError。
         _dashboardStatFuture = null;
+        _dashboardStatEmail = null;
         rethrow;
       }
     } on Object {
