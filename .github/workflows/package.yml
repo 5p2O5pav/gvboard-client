@@ -4,14 +4,16 @@ on:
   workflow_dispatch:
     inputs:
       platforms:
-        description: Build android, windows, or both
+        description: Build android, windows, linux, or all
         type: choice
         required: true
-        default: both
+        default: all
         options:
+          - all
           - both
           - android
           - windows
+          - linux
 
 env:
   FLUTTER_VERSION: '3.47.6'
@@ -20,7 +22,7 @@ env:
 
 jobs:
   android:
-    if: inputs.platforms == 'android' || inputs.platforms == 'both'
+    if: inputs.platforms == 'android' || inputs.platforms == 'both' || inputs.platforms == 'all'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -53,6 +55,7 @@ jobs:
         id: branding
         run: dart run tool/apply_branding.dart --github-env
       - name: Configure Android signing
+        id: signing
         shell: bash
         env:
           KEYSTORE: ${{ secrets.KEYSTORE }}
@@ -60,27 +63,40 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          signed=false
           if [[ -n "$KEYSTORE" ]]; then
-            echo "$KEYSTORE" | base64 --decode > android/app/keystore.jks
+            if [[ -z "$KEY_ALIAS" || -z "$STORE_PASSWORD" || -z "$KEY_PASSWORD" ]]; then
+              echo "::error::KEYSTORE 已配置，但 KEY_ALIAS / STORE_PASSWORD / KEY_PASSWORD 缺失，请补齐全部四个签名 Secret"
+              exit 1
+            fi
+            echo "$KEYSTORE" | base64 --decode > android/app/keystore.jks || {
+              echo "::error::KEYSTORE 不是有效的 Base64 内容"
+              exit 1
+            }
+            signed=true
           fi
           {
             echo "keyAlias=$KEY_ALIAS"
             echo "storePassword=$STORE_PASSWORD"
             echo "keyPassword=$KEY_PASSWORD"
           } >> android/local.properties
+          echo "signed=$signed" >> "$GITHUB_OUTPUT"
       - name: Build Android APKs
         env:
           GVBOARD_OSS_KEY: ${{ secrets.GVBOARD_OSS_KEY }}
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
           ANDROID_NDK_ROOT: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: dart run tool/build.dart android
+      - name: Warn about debug-signed APKs
+        if: steps.signing.outputs.signed == 'false'
+        run: echo "::warning::未配置签名 Secret，本次 APK 使用 debug 签名（包名带 .dev 后缀），仅供测试，不能作为正式发布包覆盖安装"
       - uses: actions/upload-artifact@v4
         with:
-          name: android-${{ steps.branding.outputs.name }}-${{ steps.branding.outputs.version }}
+          name: android-${{ steps.branding.outputs.name }}-${{ steps.branding.outputs.version }}${{ steps.signing.outputs.signed == 'false' && '-debug-signed' || '' }}
           path: build/app/outputs/flutter-apk/*.apk
 
   windows:
-    if: inputs.platforms == 'windows' || inputs.platforms == 'both'
+    if: inputs.platforms == 'windows' || inputs.platforms == 'both' || inputs.platforms == 'all'
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -113,3 +129,43 @@ jobs:
         with:
           name: windows-${{ steps.branding.outputs.name }}-${{ steps.branding.outputs.version }}
           path: build/windows/${{ steps.branding.outputs.binary_name }}-${{ steps.branding.outputs.version }}-windows-x64.zip
+
+  linux:
+    if: inputs.platforms == 'linux' || inputs.platforms == 'all'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Read branding
+        id: branding
+        run: dart run tool/apply_branding.dart --github-env
+      - name: Build Linux client
+        env:
+          GVBOARD_OSS_KEY: ${{ secrets.GVBOARD_OSS_KEY }}
+        run: dart run tool/build.dart linux
+      - name: Package Linux client
+        run: >
+          tar -C build/linux/x64/release/bundle
+          -czf "build/linux/${{ steps.branding.outputs.binary_name }}-${{ steps.branding.outputs.version }}-linux-x64.tar.gz"
+          .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ steps.branding.outputs.name }}-${{ steps.branding.outputs.version }}
+          path: build/linux/${{ steps.branding.outputs.binary_name }}-${{ steps.branding.outputs.version }}-linux-x64.tar.gz

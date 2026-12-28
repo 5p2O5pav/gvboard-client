@@ -60,7 +60,7 @@ git submodule update --init --recursive
 
 | 参数 | 作用 | 可选值 |
 | --- | --- | --- |
-| `platforms` | 本次打包的平台 | `both`、`android`、`windows` |
+| `platforms` | 本次打包的平台 | `all`、`both`（安卓 + Windows）、`android`、`windows`、`linux` |
 
 名称、包名、版本、官网/客服地址、远程 OSS 地址和图标全部来自仓库中的 `branding.yaml` 与 `branding/`，运行工作流前先修改并提交它们即可。工作流会自动执行 `dart run tool/apply_branding.dart --github-env` 生成打包所需的资源。
 
