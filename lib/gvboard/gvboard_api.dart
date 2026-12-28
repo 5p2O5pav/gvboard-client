@@ -441,7 +441,6 @@ class GvboardApi {
       endpointAttempt++
     ) {
       final index = (start + endpointAttempt) % config.apis.length;
-      _apiIndex = index;
       final endpoint = config.apis[index];
       final retries = config.network.apiRetryCount.clamp(0, 5);
       for (var retry = 0; retry <= retries; retry++) {
@@ -522,6 +521,9 @@ class GvboardApi {
             );
           }
           if (envelope['data'] is T) {
+            // 成功时才把优选线路推进到本次成功的端点。尝试阶段不写
+            // _apiIndex，避免并发请求互相覆盖对方的线路记录。
+            _apiIndex = index;
             return envelope['data'] as T;
           }
           if (envelope['data'] == null) {
@@ -610,7 +612,8 @@ class GvboardApi {
         break;
       }
     }
-    _apiIndex = start;
+    // 总失败时不再回写 _apiIndex：顺序场景下尝试阶段未写它，等价于
+    // 原来的回滚到 start；并发场景下则不会覆盖其他请求的成功记录。
     if (lastError is GvboardApiException) {
       final error = lastError;
       throw GvboardApiException(
