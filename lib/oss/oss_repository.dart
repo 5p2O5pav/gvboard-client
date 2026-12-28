@@ -7,6 +7,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:dio/dio.dart';
 import 'package:gvboard/common/auth_activity.dart';
 import 'package:gvboard/common/constant.dart';
+import 'package:meta/meta.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'oss_config.dart';
@@ -178,13 +179,20 @@ class OssRepository {
     if (encoded == null || encoded.isEmpty) {
       throw const OssConfigException(AuthFailureKind.format, '加密 OSS 配置为空');
     }
+    return decryptOssPayload(encoded, gvboardOssKey);
+  }
+
+  /// 与 `tool/encrypt_oss.dart` 的 AES-256-GCM 输出（nonce||cipher||tag 的
+  /// Base64）互为逆操作。独立成方法，供加密工具的 round-trip 回归测试直接
+  /// 调用；行为与原 `loadRemoteEncrypted` 内联实现完全一致。
+  @visibleForTesting
+  Future<OssConfig> decryptOssPayload(String encoded, String key) async {
     try {
       final encrypted = base64.decode(encoded.trim());
       if (encrypted.length <= 12 + 16) {
         throw const OssConfigException(AuthFailureKind.format, '加密 OSS 配置长度无效');
       }
-      final keyBytes = _deriveKey(gvboardOssKey);
-      final secretKey = SecretKey(keyBytes);
+      final secretKey = SecretKey(_deriveKey(key));
       final box = SecretBox.fromConcatenation(
         encrypted,
         nonceLength: 12,

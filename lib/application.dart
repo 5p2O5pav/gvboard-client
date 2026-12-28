@@ -95,6 +95,9 @@ class ApplicationState extends ConsumerState<Application>
         await bootstrap.attach();
         _watchGvboardAccount();
       } else {
+        // 首帧没有 navigator 上下文说明 MaterialApp 未成功挂载，保留退出
+        // 行为，但记录原因，避免现场表现为无诊断闪退。
+        commonPrint.log('navigatorKey.currentContext is null on first frame');
         exit(0);
       }
       _autoUpdateProfilesTask();
