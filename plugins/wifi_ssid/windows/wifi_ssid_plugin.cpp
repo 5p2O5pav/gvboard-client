@@ -155,6 +155,10 @@ WifiSsidPlugin::WifiSsidPlugin(flutter::PluginRegistrarWindows *registrar)
 
 WifiSsidPlugin::~WifiSsidPlugin() {
   registrar_->UnregisterTopLevelWindowProcDelegate(window_proc_id_);
+  // 引擎卸载（如用户在权限弹窗期间关闭窗口）后 kPermissionRequestDone
+  // 不再有人处理，未应答的 MethodResult 会让 Dart 端永久挂起，这里
+  // 立即按当前权限状态应答收尾。
+  FinishPermissionRequest();
 }
 
 void WifiSsidPlugin::HandleMethodCall(
