@@ -180,6 +180,20 @@ class _PlanSummaryCardState extends ConsumerState<_PlanSummaryCard> {
         _failedResetMethods.contains(planId)) {
       return;
     }
+    // build 里只登记待办，网络请求延后到帧结束后发起，避免渲染过程
+    // 触发副作用；api 尚未就绪时不标记，等下次 build 再重试。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _requestResetMethod(planId);
+    });
+  }
+
+  void _requestResetMethod(int planId) {
+    if (!mounted ||
+        _resetMethods.containsKey(planId) ||
+        _loadingResetMethods.contains(planId) ||
+        _failedResetMethods.contains(planId)) {
+      return;
+    }
     final api = _account?.api;
     if (api == null) return;
     _loadingResetMethods.add(planId);

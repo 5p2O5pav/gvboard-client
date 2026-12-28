@@ -2,11 +2,13 @@ import 'package:gvboard/account/account.dart';
 import 'package:gvboard/enum/enum.dart';
 import 'package:gvboard/gvboard/gvboard.dart';
 import 'package:gvboard/models/models.dart';
+import 'package:gvboard/oss/oss.dart';
 import 'package:gvboard/providers/providers.dart';
 import 'package:gvboard/ui/icons/icons.dart';
 import 'package:gvboard/views/dashboard/dedicated_dashboard.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,12 +16,17 @@ import '../../helpers/test_app.dart';
 import '../../helpers/test_profiles.dart';
 
 class _Account extends AccountController {
-  _Account(this.items, {AccountState? state}) {
+  _Account(this.items, {AccountState? state, _PlanApi? api})
+    : _planApi = api {
     value = state ?? const AccountState(status: AccountStatus.online);
   }
 
   final List<GvboardSubscription> items;
+  final _PlanApi? _planApi;
   final reconnectCalls = <ReconnectTrigger>[];
+
+  @override
+  GvboardApi? get api => _planApi ?? super.api;
 
   @override
   List<GvboardSubscription> get subscriptions => items;
@@ -39,6 +46,18 @@ class _Account extends AccountController {
 }
 
 const _profile = Profile(id: 1, autoUpdateDuration: Duration.zero);
+
+class _PlanApi extends GvboardApi {
+  _PlanApi(super.config);
+
+  final planCalls = <(int, SchedulerPhase)>[];
+
+  @override
+  Future<Map<String, dynamic>?> plan(int id) async {
+    planCalls.add((id, SchedulerBinding.instance.schedulerPhase));
+    return <String, dynamic>{'reset_traffic_method': 2};
+  }
+}
 
 GvboardSubscription _sub({
   int? expiredAt,
@@ -165,6 +184,32 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets('plan 重置方式在帧结束后才请求，而不是 build 渲染期间', (tester) async {
+    final planApi = _PlanApi(
+      OssConfig.fromJson({
+        'schema_version': 1,
+        'oss_id': 'test',
+        'brand': {'name': 'GVBoard'},
+        'apis': [
+          {'id': 'main', 'base_url': 'https://api.example.com'},
+        ],
+        'offline': {'enabled': true, 'max_days': 7},
+      }),
+    );
+    final account = _Account([_sub()], api: planApi);
+    await _pump(tester, account, settle: false);
+    await tester.pumpAndSettle();
+
+    expect(planApi.planCalls, isNotEmpty, reason: 'plan 信息最终仍需请求');
+    for (final (_, phase) in planApi.planCalls) {
+      expect(
+        phase,
+        SchedulerPhase.postFrameCallbacks,
+        reason: '网络请求不允许发生在 build 渲染阶段',
+      );
+    }
+  });
+
   testWidgets('renders the unified single-column dashboard without overflow', (
     tester,
   ) async {
