@@ -1025,6 +1025,12 @@ class AccountController extends ValueNotifier<AccountState> {
   Future<void> logout() async {
     _sessionEpoch++;
     authLog.clear();
+    // 尽力通知服务器吊销当前会话：发一次请求但不等待结果，任何失败都
+    // 不影响本地退出清理；会话本身由服务器自身的过期策略兜底。
+    final api = _api;
+    if (api != null && api.token?.isNotEmpty == true) {
+      unawaited(_revokeCurrentSession(api));
+    }
     await _credentials.clear();
     _api = null;
     _setState(
@@ -1034,6 +1040,20 @@ class AccountController extends ValueNotifier<AccountState> {
         hasOssCache: state.hasOssCache,
       ),
     );
+  }
+
+  Future<void> _revokeCurrentSession(GvboardApi api) async {
+    try {
+      final sessions = await api.sessions();
+      for (final session in sessions) {
+        if (session.current && session.id.isNotEmpty) {
+          await api.removeSession(session.id);
+          break;
+        }
+      }
+    } on Object {
+      // 通知失败即放弃：本地退出不因此改变。
+    }
   }
 
   void clearError() {
