@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 
+import '../common/auth_activity.dart';
 import '../common/branding.dart';
 import '../oss/oss.dart';
 import 'subscription.dart';
@@ -54,28 +55,76 @@ class GvboardApi {
       String captchaKey,
     })
   >
-  registrationOptions() async {
+  registrationOptions({AuthActivityCallback? onActivity}) async {
     Map<String, dynamic> site;
     try {
       site = await _request<Map<String, dynamic>>(
         '/site',
         method: 'GET',
         authenticated: false,
+        phase: AuthActivityPhase.site,
+        onActivity: onActivity,
       );
-    } on GvboardApiException catch (error) {
-      if (error.statusCode != 404 || config.officialWebsite.isEmpty) rethrow;
-      final response = await _dio
-          .get<String>(
-            config.officialWebsite,
-            options: Options(responseType: ResponseType.plain),
-          )
-          .timeout(Duration(seconds: config.network.apiTimeoutSeconds));
-      final match = RegExp(
-        r'<script>window\.APP_CONFIG\s*=\s*(.*?)\s*;\s*</script>',
-        dotAll: true,
-      ).firstMatch(response.data ?? '');
-      if (match == null) throw const FormatException('未获取到站点注册设置');
-      site = (jsonDecode(match.group(1)!) as Map).cast<String, dynamic>();
+    } on GvboardApiException {
+      if (config.officialWebsite.isEmpty) rethrow;
+      final website = config.officialWebsite;
+      onActivity?.call(
+        AuthActivity(
+          phase: AuthActivityPhase.site,
+          type: AuthActivityType.siteWebsiteAttempt,
+          endpoint: _hostOf(website),
+        ),
+      );
+      try {
+        final response = await _dio
+            .get<String>(
+              website,
+              options: Options(responseType: ResponseType.plain),
+            )
+            .timeout(Duration(seconds: config.network.apiTimeoutSeconds));
+        final match = RegExp(
+          r'<script>window\.APP_CONFIG\s*=\s*(.*?)\s*;\s*</script>',
+          dotAll: true,
+        ).firstMatch(response.data ?? '');
+        if (match == null) {
+          onActivity?.call(
+            const AuthActivity(
+              phase: AuthActivityPhase.site,
+              type: AuthActivityType.siteWebsiteMissing,
+            ),
+          );
+          throw const FormatException('未获取到站点注册设置');
+        }
+        try {
+          site = (jsonDecode(match.group(1)!) as Map).cast<String, dynamic>();
+        } on Object catch (error) {
+          onActivity?.call(
+            AuthActivity(
+              phase: AuthActivityPhase.site,
+              type: AuthActivityType.siteWebsiteInvalid,
+              failure: _failureFrom(error),
+            ),
+          );
+          rethrow;
+        }
+        onActivity?.call(
+          const AuthActivity(
+            phase: AuthActivityPhase.site,
+            type: AuthActivityType.siteWebsiteSuccess,
+          ),
+        );
+      } on FormatException {
+        rethrow;
+      } on Object catch (error) {
+        onActivity?.call(
+          AuthActivity(
+            phase: AuthActivityPhase.site,
+            type: AuthActivityType.siteWebsiteInvalid,
+            failure: _failureFrom(error),
+          ),
+        );
+        rethrow;
+      }
     }
     final register = site['register'];
     if (register is! Map) throw const FormatException('站点注册设置格式错误');
@@ -101,51 +150,19 @@ class GvboardApi {
     if (index >= 0) _apiIndex = index;
   }
 
-  Future<bool> pingApi(OssApiEndpoint endpoint) async {
-    final host = Uri.parse(endpoint.baseUrl).host;
-    if (host.isEmpty) return false;
-    try {
-      final result = Platform.isWindows
-          ? await Process.run('ping', [
-              '-n',
-              '1',
-              '-w',
-              '1500',
-              host,
-            ]).timeout(const Duration(seconds: 2))
-          : await Process.run('ping', [
-              '-c',
-              '1',
-              '-W',
-              '1',
-              host,
-            ]).timeout(const Duration(seconds: 2));
-      return result.exitCode == 0;
-    } on Object {
-      return false;
-    }
-  }
-
-  Future<bool> selectReachableApi() async {
-    for (var index = 0; index < config.apis.length; index++) {
-      if (await pingApi(config.apis[index])) {
-        _apiIndex = index;
-        return true;
-      }
-    }
-    return false;
-  }
-
   Future<GvboardAuthResult> login(
     String email,
     String password, {
     bool failover = true,
+    AuthActivityCallback? onActivity,
   }) async {
     final data = await _request<Map<String, dynamic>>(
       '/auth/login',
       data: {'email': email, 'password': password},
       authenticated: false,
       failover: failover,
+      phase: AuthActivityPhase.login,
+      onActivity: onActivity,
     );
     return GvboardAuthResult.fromJson(data);
   }
@@ -155,6 +172,7 @@ class GvboardApi {
     required String password,
     String inviteCode = '',
     String emailCode = '',
+    AuthActivityCallback? onActivity,
   }) async {
     final data = await _request<Map<String, dynamic>>(
       '/auth/register',
@@ -165,15 +183,23 @@ class GvboardApi {
         if (emailCode.isNotEmpty) 'email_code': emailCode,
       },
       authenticated: false,
+      phase: AuthActivityPhase.register,
+      onActivity: onActivity,
     );
     return GvboardAuthResult.fromJson(data);
   }
 
-  Future<void> sendEmailCode(String email, String scene) async {
+  Future<void> sendEmailCode(
+    String email,
+    String scene, {
+    AuthActivityCallback? onActivity,
+  }) async {
     await _request<Object?>(
       '/auth/email-code',
       data: {'email': email, 'scene': scene},
       authenticated: false,
+      phase: AuthActivityPhase.emailCode,
+      onActivity: onActivity,
     );
   }
 
@@ -181,11 +207,14 @@ class GvboardApi {
     required String email,
     required String password,
     required String code,
+    AuthActivityCallback? onActivity,
   }) async {
     await _request<Object?>(
       '/auth/reset-password',
       data: {'email': email, 'password': password, 'email_code': code},
       authenticated: false,
+      phase: AuthActivityPhase.reset,
+      onActivity: onActivity,
     );
   }
 
@@ -397,6 +426,8 @@ class GvboardApi {
     String method = 'POST',
     bool authenticated = true,
     bool failover = true,
+    AuthActivityPhase? phase,
+    AuthActivityCallback? onActivity,
   }) async {
     if (config.apis.isEmpty) {
       throw const GvboardApiException('未配置 $appName API');
@@ -411,12 +442,38 @@ class GvboardApi {
     ) {
       final index = (start + endpointAttempt) % config.apis.length;
       _apiIndex = index;
+      final endpoint = config.apis[index];
       final retries = config.network.apiRetryCount.clamp(0, 5);
       for (var retry = 0; retry <= retries; retry++) {
+        if (phase != null) {
+          onActivity?.call(
+            AuthActivity(
+              phase: phase,
+              type: _attemptType(phase),
+              attempt: endpointAttempt + 1,
+              total: endpointCount,
+              endpoint: _hostOf(endpoint.baseUrl),
+              apiId: endpoint.id,
+            ),
+          );
+          if (!_isSitePhase(phase)) {
+            onActivity?.call(
+              AuthActivity(
+                phase: phase,
+                type: AuthActivityType.authVerifying,
+                attempt: endpointAttempt + 1,
+                total: endpointCount,
+                endpoint: _hostOf(endpoint.baseUrl),
+                apiId: endpoint.id,
+              ),
+            );
+          }
+        }
+        Object? attemptError;
         try {
           final response = await _dio
               .request<Object?>(
-                '${_endpoint.baseUrl}$path',
+                '${endpoint.baseUrl}$path',
                 queryParameters: method == 'GET' ? data : null,
                 data: method == 'GET' ? null : data,
                 options: Options(
@@ -440,8 +497,7 @@ class GvboardApi {
                     fallback: '$appName 服务暂时不可用',
                   )
                 : '$appName 服务暂时不可用';
-            lastError = GvboardApiException(message, statusCode: statusCode);
-            continue;
+            throw GvboardApiException(message, statusCode: statusCode);
           }
           if (body is! Map) {
             throw GvboardApiException(
@@ -472,14 +528,83 @@ class GvboardApi {
             return null as T;
           }
           throw const GvboardApiException('$appName 响应缺少 data 字段');
-        } on GvboardApiException catch (error) {
-          if (error.statusCode == null || error.statusCode! < 500) rethrow;
-          lastError = error;
         } on DioException catch (error) {
-          lastError = error;
+          attemptError = error;
+        } on TimeoutException catch (error) {
+          attemptError = error;
+        } on GvboardApiException catch (error) {
+          attemptError = error;
         } on Exception catch (error) {
-          lastError = error;
+          attemptError = error;
         }
+
+        lastError = attemptError;
+        final canFailover = _canFailover(attemptError);
+        if (!canFailover) {
+          if (phase != null) {
+            onActivity?.call(
+              AuthActivity(
+                phase: phase,
+                type: _terminalType(phase),
+                attempt: endpointAttempt + 1,
+                total: endpointCount,
+                endpoint: _hostOf(endpoint.baseUrl),
+                apiId: endpoint.id,
+                failure: _failureFrom(attemptError),
+              ),
+            );
+          }
+          if (attemptError is GvboardApiException) throw attemptError;
+          throw GvboardApiException(
+            '无法连接 $appName：${_networkErrorMessage(attemptError)}',
+          );
+        }
+        if (retry < retries && _canRetrySameEndpoint(attemptError)) {
+          if (phase != null) {
+            onActivity?.call(
+              AuthActivity(
+                phase: phase,
+                type: _retrySameType(phase),
+                attempt: endpointAttempt + 1,
+                total: endpointCount,
+                retry: retry + 1,
+                retryTotal: retries,
+                endpoint: _hostOf(endpoint.baseUrl),
+                apiId: endpoint.id,
+                failure: _failureFrom(attemptError),
+              ),
+            );
+          }
+          continue;
+        }
+        if (endpointAttempt + 1 < endpointCount) {
+          if (phase != null) {
+            onActivity?.call(
+              AuthActivity(
+                phase: phase,
+                type: _retryNextType(phase),
+                attempt: endpointAttempt + 1,
+                total: endpointCount,
+                endpoint: _hostOf(endpoint.baseUrl),
+                apiId: endpoint.id,
+                failure: _failureFrom(attemptError),
+              ),
+            );
+          }
+        } else if (phase != null) {
+          onActivity?.call(
+            AuthActivity(
+              phase: phase,
+              type: _terminalType(phase),
+              attempt: endpointAttempt + 1,
+              total: endpointCount,
+              endpoint: _hostOf(endpoint.baseUrl),
+              apiId: endpoint.id,
+              failure: _failureFrom(attemptError),
+            ),
+          );
+        }
+        break;
       }
     }
     _apiIndex = start;
@@ -492,6 +617,123 @@ class GvboardApi {
     }
     throw GvboardApiException(
       '无法连接 $appName：${_networkErrorMessage(lastError)}',
+    );
+  }
+
+  bool _isSitePhase(AuthActivityPhase phase) => phase == AuthActivityPhase.site;
+
+  AuthActivityType _attemptType(AuthActivityPhase phase) => _isSitePhase(phase)
+      ? AuthActivityType.siteAttempt
+      : AuthActivityType.authAttempt;
+
+  AuthActivityType _retrySameType(AuthActivityPhase phase) =>
+      _isSitePhase(phase)
+      ? AuthActivityType.siteFailureRetrySame
+      : AuthActivityType.authFailureRetrySame;
+
+  AuthActivityType _retryNextType(AuthActivityPhase phase) =>
+      _isSitePhase(phase)
+      ? AuthActivityType.siteFailureRetryNext
+      : AuthActivityType.authFailureRetryNext;
+
+  AuthActivityType _terminalType(AuthActivityPhase phase) => _isSitePhase(phase)
+      ? AuthActivityType.siteFailureTerminal
+      : AuthActivityType.authFailureTerminal;
+
+  bool _canRetrySameEndpoint(Object? error) {
+    if (error is DioException) {
+      return error.type != DioExceptionType.cancel;
+    }
+    if (error is TimeoutException) return true;
+    if (error is GvboardApiException) {
+      final status = error.statusCode;
+      return status == null || status == 408 || status >= 500;
+    }
+    return false;
+  }
+
+  bool _canFailover(Object? error) {
+    if (error is DioException) {
+      return error.type != DioExceptionType.cancel;
+    }
+    if (error is GvboardApiException) {
+      final status = error.statusCode;
+      if (status == null) return true;
+      if (status >= 500 || status == 408) return true;
+      if (status >= 400) {
+        return status == 404 || status == 405;
+      }
+      // Envelope/format errors that came back with a 2xx status are also
+      // endpoint-specific and may succeed on the next configured line.
+      return true;
+    }
+    return error is TimeoutException;
+  }
+
+  String? _hostOf(String url) {
+    final uri = Uri.tryParse(url);
+    final host = uri?.host;
+    return host == null || host.isEmpty ? url : host;
+  }
+
+  AuthFailureInfo _failureFrom(Object? error) {
+    if (error is GvboardApiException) {
+      final status = error.statusCode;
+      if (status != null) {
+        return AuthFailureInfo(
+          kind: status >= 500 ? AuthFailureKind.server : AuthFailureKind.http,
+          statusCode: status,
+          detail: error.message,
+        );
+      }
+      return AuthFailureInfo(
+        kind: AuthFailureKind.server,
+        detail: error.message,
+      );
+    }
+    if (error is DioException) {
+      final statusCode = error.response?.statusCode;
+      return switch (error.type) {
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.sendTimeout ||
+        DioExceptionType.receiveTimeout ||
+        DioExceptionType.transformTimeout => const AuthFailureInfo(
+          kind: AuthFailureKind.timeout,
+        ),
+        DioExceptionType.badCertificate => const AuthFailureInfo(
+          kind: AuthFailureKind.tls,
+        ),
+        DioExceptionType.connectionError => const AuthFailureInfo(
+          kind: AuthFailureKind.connection,
+          detail: '网络连接失败',
+        ),
+        DioExceptionType.badResponse => AuthFailureInfo(
+          kind: AuthFailureKind.http,
+          statusCode: statusCode,
+          detail: statusCode == null ? '服务器响应异常' : 'HTTP $statusCode',
+        ),
+        DioExceptionType.cancel => const AuthFailureInfo(
+          kind: AuthFailureKind.unknown,
+          detail: '请求已取消',
+        ),
+        DioExceptionType.unknown =>
+          error.error is SocketException
+              ? const AuthFailureInfo(
+                  kind: AuthFailureKind.connection,
+                  detail: '网络连接失败',
+                )
+              : AuthFailureInfo(
+                  kind: AuthFailureKind.unknown,
+                  detail: error.message ?? '网络异常',
+                ),
+      };
+    }
+    if (error is TimeoutException) {
+      return const AuthFailureInfo(kind: AuthFailureKind.timeout);
+    }
+    return AuthFailureInfo(
+      kind: AuthFailureKind.unknown,
+      detail: error == null ? '网络异常' : '$error',
     );
   }
 

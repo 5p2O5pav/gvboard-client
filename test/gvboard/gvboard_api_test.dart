@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:gvboard/common/auth_activity.dart';
 import 'package:gvboard/gvboard/gvboard.dart';
 import 'package:gvboard/oss/oss.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,11 +44,7 @@ OssConfig _config({int retries = 1, int apiCount = 1}) {
       updateUrl: '',
       releaseNotes: '',
     ),
-    network: OssNetworkPolicy(
-      ossTimeoutSeconds: 1,
-      apiTimeoutSeconds: 1,
-      apiRetryCount: retries,
-    ),
+    network: OssNetworkPolicy(apiTimeoutSeconds: 1, apiRetryCount: retries),
   );
 }
 
@@ -93,6 +90,71 @@ void main() {
     expect(settings.closed, isFalse);
     expect(settings.captchaKey, isEmpty);
     expect(adapter.requests.last.uri.origin, 'https://api0.test');
+  });
+
+  test(
+    'iterates /site API lines on 404 and reports progress without ping',
+    () async {
+      final adapter = _SequenceAdapter([
+        _json('{"msg":"not found"}', 404),
+        _json('{"data":{"register":{"email_suffixes":["mail.example.com"]}}}'),
+      ]);
+      final events = <AuthActivity>[];
+      final api = GvboardApi(
+        _config(retries: 2, apiCount: 2),
+        dio: Dio()..httpClientAdapter = adapter,
+      );
+
+      final settings = await api.registrationOptions(onActivity: events.add);
+
+      expect(settings.suffixes, ['mail.example.com']);
+      expect(adapter.requests.map((r) => r.uri.host), [
+        'api0.test',
+        'api1.test',
+      ]);
+      expect(events.map((event) => event.type), [
+        AuthActivityType.siteAttempt,
+        AuthActivityType.siteFailureRetryNext,
+        AuthActivityType.siteAttempt,
+      ]);
+      expect(events.first.attempt, 1);
+      expect(events.first.total, 2);
+      expect(events[1].failure?.statusCode, 404);
+      expect(events.last.attempt, 2);
+    },
+  );
+
+  test('iterates login API lines on 404 and reports route failures', () async {
+    final adapter = _SequenceAdapter([
+      _json('{"msg":"not found"}', 404),
+      _json('{"data":{"token":"t","is_admin":false}}'),
+    ]);
+    final events = <AuthActivity>[];
+    final api = GvboardApi(
+      _config(retries: 1, apiCount: 2),
+      dio: Dio()..httpClientAdapter = adapter,
+    );
+
+    final result = await api.login(
+      'user@example.com',
+      'password123',
+      onActivity: events.add,
+    );
+
+    expect(result.token, 't');
+    expect(adapter.requests.map((r) => r.uri.host), ['api0.test', 'api1.test']);
+    expect(
+      events.where((event) => event.type == AuthActivityType.authAttempt),
+      hasLength(2),
+    );
+    expect(
+      events.any(
+        (event) =>
+            event.type == AuthActivityType.authFailureRetryNext &&
+            event.failure?.statusCode == 404,
+      ),
+      isTrue,
+    );
   });
 
   test(

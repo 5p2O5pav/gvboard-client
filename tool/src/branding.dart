@@ -52,7 +52,7 @@ class BrandingConfig {
     required this.buildNumber,
     required this.websiteUrl,
     required this.customerServiceUrl,
-    required this.ossUrl,
+    required this.ossUrls,
     required this.fallbackApiUrls,
   });
 
@@ -65,7 +65,7 @@ class BrandingConfig {
   final int buildNumber;
   final String websiteUrl;
   final String customerServiceUrl;
-  final String ossUrl;
+  final List<String> ossUrls;
   final List<String> fallbackApiUrls;
 
   String get assetsDir => p.join(rootDir, 'branding');
@@ -92,7 +92,10 @@ class BrandingConfig {
     final buildNumber = _parseBuildNumber(raw['build_number']);
     final websiteUrl = _requiredText(raw, 'website_url');
     final customerServiceUrl = _requiredText(raw, 'customer_service_url');
-    final ossUrl = _requiredText(raw, 'oss_url');
+    final ossUrls = _parseStringList(raw, 'oss_urls');
+    if (ossUrls.isEmpty) {
+      throw const BrandingException('branding.yaml 缺少字段或为空：oss_urls');
+    }
     final fallbackApiUrls = _parseStringList(raw, 'fallback_api_urls');
 
     _validateDisplayText('name', name);
@@ -110,7 +113,9 @@ class BrandingConfig {
     }
     _validateUrl('website_url', websiteUrl);
     _validateUrl('customer_service_url', customerServiceUrl);
-    _validateUrl('oss_url', ossUrl);
+    for (final url in ossUrls) {
+      _validateUrl('oss_urls', url);
+    }
     for (final url in fallbackApiUrls) {
       _validateUrl('fallback_api_urls', url);
     }
@@ -125,7 +130,7 @@ class BrandingConfig {
       buildNumber: buildNumber,
       websiteUrl: websiteUrl,
       customerServiceUrl: customerServiceUrl,
-      ossUrl: ossUrl,
+      ossUrls: ossUrls,
       fallbackApiUrls: fallbackApiUrls,
     );
     config._validateAssets();
@@ -300,13 +305,16 @@ void _writeDartDefines(
   final apiUrlsEncoded = base64Encode(
     utf8.encode(jsonEncode(branding.fallbackApiUrls)),
   );
+  final ossUrlsEncoded = base64Encode(
+    utf8.encode(jsonEncode(branding.ossUrls)),
+  );
   final defines = <String, String>{
     'CLIENT_NAME': branding.name,
     'CLIENT_SHORT_NAME': branding.shortName,
     'CLIENT_APPLICATION_ID': branding.applicationId,
     'CLIENT_WEBSITE_URL': branding.websiteUrl,
     'CLIENT_CUSTOMER_SERVICE_URL': branding.customerServiceUrl,
-    'CLIENT_OSS_URL': branding.ossUrl,
+    'CLIENT_OSS_URLS': ossUrlsEncoded,
     'CLIENT_FALLBACK_API_URLS': apiUrlsEncoded,
     'CLIENT_BUNDLE_FALLBACK_OSS': build.bundleFallbackOss.toString(),
     'GVBOARD_DEDICATED_CLIENT': 'true',

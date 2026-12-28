@@ -71,9 +71,6 @@
   },
 
   "network": {
-    // 下载远程 OSS 的超时时间，单位为秒。
-    "oss_timeout_seconds": 8,
-
     // 请求业务 API 的超时时间，单位为秒。
     "api_timeout_seconds": 10,
 

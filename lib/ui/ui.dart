@@ -47,6 +47,7 @@ export 'paged_sheet.dart';
 export 'pop_scope.dart';
 export 'popup.dart';
 export 'qr_code.dart';
+export 'quick_action_button.dart';
 export 'route_motion_hold.dart';
 export 'scaffold.dart';
 export 'scroll.dart';

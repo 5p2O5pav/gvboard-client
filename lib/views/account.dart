@@ -42,7 +42,6 @@ class AccountView extends ConsumerWidget {
         ),
         children: [
           generateSection(
-            title: '账号',
             items: [
               ListItem(
                 leading: const GlyphIcon(AppGlyphs.account),

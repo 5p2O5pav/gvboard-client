@@ -51,4 +51,23 @@ void main() {
       expect(configs.single.apis.single.baseUrl, 'https://api.example.com');
     },
   );
+  test(
+    'bundled fallback cache entries are ignored and never preferred',
+    () async {
+      final fallback = {
+        ...legacyConfig,
+        'oss_id': 'com.follow.gvboard.fallback',
+      };
+      SharedPreferences.setMockInitialValues({
+        'gvboard.oss.config.primary': jsonEncode(legacyConfig),
+        'gvboard.oss.cached_at.primary': 1,
+        'gvboard.oss.config.com.follow.gvboard.fallback': jsonEncode(fallback),
+        'gvboard.oss.cached_at.com.follow.gvboard.fallback': 9999999999999,
+      });
+
+      final configs = await OssRepository().loadCached();
+
+      expect(configs.map((config) => config.ossId), ['primary']);
+    },
+  );
 }

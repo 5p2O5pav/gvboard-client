@@ -1,4 +1,5 @@
 export 'app_localizations.dart';
+export 'auth_activity.dart';
 export 'app_ports.dart';
 export 'backup.dart';
 export 'cidr.dart';

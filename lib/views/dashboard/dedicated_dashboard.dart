@@ -25,8 +25,8 @@ import 'widgets/dedicated_notice_sheet.dart';
 class DedicatedDashboardView extends ConsumerWidget {
   const DedicatedDashboardView({super.key});
 
-  static const maxWidth = 360.0;
-  static const horizontalPadding = 16.0;
+  static const maxWidth = QuickActionsLayout.maxWidth;
+  static const horizontalPadding = QuickActionsLayout.horizontalPadding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -41,7 +41,7 @@ class DedicatedDashboardView extends ConsumerWidget {
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.only(
-                  top: media.padding.top + 14,
+                  top: media.padding.top + QuickActionsLayout.topPadding,
                   bottom: 12 + 60,
                 ),
                 child: Center(
@@ -57,7 +57,7 @@ class DedicatedDashboardView extends ConsumerWidget {
                             0,
                             constraints.maxHeight -
                                 media.padding.top -
-                                14 -
+                                QuickActionsLayout.topPadding -
                                 (12 + 60),
                           ),
                         ),
@@ -65,7 +65,7 @@ class DedicatedDashboardView extends ConsumerWidget {
                           child: Column(
                             children: [
                               _QuickActionsRow(),
-                              SizedBox(height: 10),
+                              SizedBox(height: QuickActionsLayout.contentGap),
                               _PlanSummaryCard(),
                               SizedBox(height: 10),
                               _ModeSettingsCard(),
@@ -116,14 +116,14 @@ class _QuickActionsRow extends ConsumerWidget {
       spacing: 8,
       children: [
         Expanded(
-          child: _QuickActionButton(
+          child: QuickActionButton(
             label: '公告',
             glyph: AppGlyphs.logs,
             onTap: () => showGvboardNotices(context),
           ),
         ),
         Expanded(
-          child: _QuickActionButton(
+          child: QuickActionButton(
             label: '官网',
             glyph: AppGlyphs.proxies,
             onTap: () {
@@ -136,7 +136,7 @@ class _QuickActionsRow extends ConsumerWidget {
           ),
         ),
         Expanded(
-          child: _QuickActionButton(
+          child: QuickActionButton(
             label: '客服',
             glyph: AppGlyphs.send,
             onTap: () {
@@ -149,54 +149,6 @@ class _QuickActionsRow extends ConsumerWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _QuickActionButton extends StatelessWidget {
-  const _QuickActionButton({
-    required this.label,
-    required this.glyph,
-    required this.onTap,
-  });
-
-  final String label;
-  final Glyph glyph;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = DashboardColors.of(context);
-    final colorScheme = context.colorScheme;
-    return Material(
-      color: colors.card,
-      shape: AppShape.all(12).copyWith(
-        side: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: .4),
-        ),
-      ),
-      elevation: 0,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: 38,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            spacing: 5,
-            children: [
-              GlyphIcon(glyph, size: 15, color: colorScheme.onSurfaceVariant),
-              Text(
-                label,
-                maxLines: 1,
-                style: AppTextStyle.subheadline
-                    .of(context, emphasized: true)
-                    .copyWith(color: colorScheme.onSurface),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

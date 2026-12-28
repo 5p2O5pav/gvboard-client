@@ -6,6 +6,7 @@ import 'package:html/parser.dart' as html;
 import 'package:material_ui/material_ui.dart';
 
 import '../account/account.dart';
+import '../common/constant.dart';
 import '../common/dialog.dart';
 import '../gvboard/gvboard.dart';
 import '../pages/internal_browser.dart';
@@ -37,14 +38,15 @@ class StoreView extends ConsumerWidget {
       builder: (context, state, _) {
         final api = account.api;
         if (state.status != AccountStatus.online || api == null) {
-          return const CommonScaffold(
-            title: '商店',
-            body: NullStatus(label: '离线模式下暂时无法购买套餐'),
+          return _StorePage(
+            actions: _StoreQuickActions(state: state),
+            child: const NullStatus(label: '离线模式下暂时无法购买套餐'),
           );
         }
         return _OnlineStore(
           key: ObjectKey(api),
           api: api,
+          state: state,
           subscriptionLimit: state.user?.subscriptionLimit,
         );
       },
@@ -52,9 +54,103 @@ class StoreView extends ConsumerWidget {
   }
 }
 
+class _StorePage extends StatelessWidget {
+  const _StorePage({required this.actions, required this.child});
+  final Widget actions;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return ColoredBox(
+      color: SurfaceLevel.page.colorOf(context.colorScheme),
+      child: Column(
+        children: [
+          SizedBox(height: media.padding.top + QuickActionsLayout.topPadding),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: QuickActionsLayout.maxWidth,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: QuickActionsLayout.horizontalPadding,
+                ),
+                child: actions,
+              ),
+            ),
+          ),
+          const SizedBox(height: QuickActionsLayout.contentGap),
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+}
+
+class _StoreQuickActions extends StatelessWidget {
+  const _StoreQuickActions({required this.state, this.api});
+
+  final AccountState state;
+  final GvboardApi? api;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      spacing: 8,
+      children: [
+        Expanded(
+          child: QuickActionButton(
+            label: '官网',
+            glyph: AppGlyphs.proxies,
+            onTap: () {
+              final target = state.oss?.siteUrl.isNotEmpty == true
+                  ? state.oss!.siteUrl
+                  : defaultWebsiteUrl;
+              InternalBrowserPage.open(context, target, title: '官网');
+            },
+          ),
+        ),
+        Expanded(
+          child: QuickActionButton(
+            label: '客服',
+            glyph: AppGlyphs.send,
+            onTap: () {
+              final url = state.oss?.customerService.url;
+              final target = url == null || url.isEmpty
+                  ? defaultCustomerServiceUrl
+                  : url;
+              InternalBrowserPage.open(context, target, title: '客服');
+            },
+          ),
+        ),
+        Expanded(
+          child: QuickActionButton(
+            label: '订单',
+            glyph: AppGlyphs.receipt,
+            onTap: api == null
+                ? null
+                : () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => StoreOrdersPage(api: api!),
+                    ),
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _OnlineStore extends StatefulWidget {
-  const _OnlineStore({required this.api, this.subscriptionLimit, super.key});
+  const _OnlineStore({
+    required this.api,
+    required this.state,
+    this.subscriptionLimit,
+    super.key,
+  });
   final GvboardApi api;
+  final AccountState state;
   final int? subscriptionLimit;
 
   @override
@@ -120,20 +216,9 @@ class _OnlineStoreState extends State<_OnlineStore> {
   }
 
   @override
-  Widget build(BuildContext context) => CommonScaffold(
-    title: '商店',
-    iconActions: [
-      IconButtonData(
-        glyph: AppGlyphs.receipt,
-        tooltip: '订单记录',
-        onPressed: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => StoreOrdersPage(api: widget.api),
-          ),
-        ),
-      ),
-    ],
-    body: FutureBuilder<List<Map<String, dynamic>>>(
+  Widget build(BuildContext context) => _StorePage(
+    actions: _StoreQuickActions(state: widget.state, api: widget.api),
+    child: FutureBuilder<List<Map<String, dynamic>>>(
       future: _plans,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done)
@@ -152,12 +237,7 @@ class _OnlineStoreState extends State<_OnlineStore> {
         final plans = snapshot.data ?? const [];
         if (plans.isEmpty) return const NullStatus(label: '暂无可购买套餐');
         return ListView.separated(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            context.contentTopPadding,
-            16,
-            16 + context.bottomInset,
-          ),
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + context.bottomInset),
           itemCount: plans.length,
           separatorBuilder: (_, _) => const SizedBox(height: 16),
           itemBuilder: (context, index) {
@@ -331,57 +411,85 @@ class _PlanDescription extends StatelessWidget {
   const _PlanDescription({required this.source});
   final String source;
 
-  Iterable<InlineSpan> _spans(
-    Iterable<html.Node> nodes,
-    BuildContext context,
-  ) sync* {
-    for (final node in nodes) {
-      if (node is html.Text) {
-        yield TextSpan(text: node.text);
-      } else if (node is html.Element) {
-        final tag = node.localName;
-        if (const {
-          'script',
-          'style',
-          'iframe',
-          'object',
-          'template',
-        }.contains(tag))
-          continue;
-        if (tag == 'br') {
-          yield const TextSpan(text: '\n');
-          continue;
-        }
-        if (tag == 'li') yield const TextSpan(text: '• ');
-        yield TextSpan(
-          style: switch (tag) {
-            'b' ||
-            'strong' ||
-            'h1' ||
-            'h2' ||
-            'h3' => AppTextStyle.headline.of(context),
+  static const _lineHeight = 20.0;
+  static const _explicitLineGap = 5.0;
+
+  List<List<InlineSpan>> _lines(BuildContext context) {
+    // A source newline next to <br> is formatting, not another line break.
+    final normalized = source.replaceAll(
+      RegExp(r'\s*<br\s*/?>\s*', caseSensitive: false),
+      '<br>',
+    );
+    final lines = <List<InlineSpan>>[[]];
+    void visit(Iterable<html.Node> nodes, TextStyle? inherited) {
+      for (final node in nodes) {
+        if (node is html.Text) {
+          if (node.text.isNotEmpty) {
+            lines.last.add(TextSpan(text: node.text, style: inherited));
+          }
+        } else if (node is html.Element) {
+          final tag = node.localName;
+          if (const {
+            'script',
+            'style',
+            'iframe',
+            'object',
+            'template',
+          }.contains(tag)) {
+            continue;
+          }
+          if (tag == 'br') {
+            lines.add([]);
+            continue;
+          }
+          if (tag == 'li') {
+            lines.last.add(TextSpan(text: '• ', style: inherited));
+          }
+          final ownStyle = switch (tag) {
+            'b' || 'strong' || 'h1' || 'h2' || 'h3' =>
+              AppTextStyle.headline
+                  .of(context)
+                  .copyWith(height: _lineHeight / AppTextStyle.headline.size),
             'em' || 'i' => const TextStyle(fontStyle: FontStyle.italic),
             'a' || 'u' => const TextStyle(decoration: TextDecoration.underline),
             'del' ||
             's' => const TextStyle(decoration: TextDecoration.lineThrough),
             _ => null,
-          },
-          children: _spans(node.nodes, context).toList(),
-        );
-        if (const {'p', 'div', 'li', 'h1', 'h2', 'h3'}.contains(tag))
-          yield const TextSpan(text: '\n');
+          };
+          final style = ownStyle == null
+              ? inherited
+              : inherited?.merge(ownStyle) ?? ownStyle;
+          visit(node.nodes, style);
+          if (const {'p', 'div', 'li', 'h1', 'h2', 'h3'}.contains(tag)) {
+            lines.add([]);
+          }
+        }
       }
     }
+
+    visit(html.parseFragment(normalized).nodes, null);
+    return lines;
   }
 
   @override
-  Widget build(BuildContext context) => Text.rich(
-    TextSpan(children: _spansWithContext(context)),
-    style: context.listSubtitleStyle,
-  );
-
-  List<InlineSpan> _spansWithContext(BuildContext context) =>
-      _spans(html.parseFragment(source).nodes, context).toList();
+  Widget build(BuildContext context) {
+    final style = context.listSubtitleStyle.copyWith(
+      height: _lineHeight / AppTextStyle.subheadline.size,
+    );
+    final lines = _lines(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var index = 0; index < lines.length; index++) ...[
+          if (index > 0) const SizedBox(height: _explicitLineGap),
+          if (lines[index].isEmpty)
+            const SizedBox(height: _lineHeight)
+          else
+            Text.rich(TextSpan(children: lines[index]), style: style),
+        ],
+      ],
+    );
+  }
 }
 
 class _RenewModeInfoButton extends StatelessWidget {

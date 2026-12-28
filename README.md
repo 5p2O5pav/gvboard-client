@@ -130,6 +130,8 @@ PowerShell 将 keystore 转成 Base64 的示例：
 
 ### `branding.yaml`
 
+完整字段示例可参考根目录的 `branding.example.yaml`。
+
 ```yaml
 name: GVBoard
 short_name: GVBoard
@@ -140,7 +142,8 @@ build_number: 2026102401
 
 website_url: https://gvboard.161486.xyz
 customer_service_url: https://sever.326292.xyz/chat.html
-oss_url: https://oss.161486.xyz/demo.json
+oss_urls:
+  - https://oss.161486.xyz/demo.json
 fallback_api_urls:
   - https://gvboard.161486.xyz/api/ehldtufcvf
 ```
@@ -155,7 +158,7 @@ fallback_api_urls:
 | `build_number` | Android versionCode，必须是正整数；上传新版本时通常需要递增 |
 | `website_url` | 默认官网地址；远程 OSS 未提供有效官网时显示在登录页和“我的 → 访问官网” |
 | `customer_service_url` | 默认客服地址；远程 OSS 未提供客服地址时用于登录页和“我的 → 联系客服” |
-| `oss_url` | 远程加密 OSS 文件的 HTTPS 地址；每次启动都会优先尝试拉取 |
+| `oss_urls` | 远程加密 OSS 文件的 HTTPS 地址列表，单个或多个都使用列表写法；按填写顺序逐条尝试 |
 | `fallback_api_urls` | 兜底 OSS 配置使用的 API 地址列表，可写一个或多个 HTTPS 地址 |
 
 所有地址必须是 HTTPS 地址。运行 `tool/build.dart` 或 `tool/apply_branding.dart` 时会校验字段格式和图片是否存在；配置不合法会直接报错并停止打包。`build_config.yaml` 中除了下面的兜底开关外，其他 core/helper 配置不受本方案影响。
@@ -184,8 +187,8 @@ Linux/Windows 打包发布配置的品牌化副本会生成到 `build/branding/p
 bundle_fallback_oss: true
 ```
 
-- `true`：远程 `oss_url` 拉取失败时，使用由 `branding.yaml` 生成的本地明文兜底配置（品牌、官网、客服、`fallback_api_urls`、离线 7 天）。兜底配置的 `oss_id` 自动为 `<application_id>.fallback`，与远程配置缓存键隔离。
-- `false`：只使用远程 `oss_url`，不生成兜底配置；首次启动拉取失败且无本地缓存时，登录页会提示无配置/网络异常，可点击刷新重试。
+- `true`：远程 `oss_urls` 拉取失败时，使用由 `branding.yaml` 生成的本地明文兜底配置（品牌、官网、客服、`fallback_api_urls`、离线 7 天）。兜底配置的 `oss_id` 自动为 `<application_id>.fallback`，与远程配置缓存键隔离。
+- `false`：只使用远程 `oss_urls`，不生成兜底配置；首次启动拉取失败且无本地缓存时，登录页会提示无配置/网络异常，可点击刷新重试。
 
 无论开关如何设置，**远程 OSS 始终优先**；`branding.yaml` 中的官网和客服地址只是远程 OSS 缺字段时的兜底。
 
@@ -195,9 +198,9 @@ OSS 配置用于告诉客户端使用哪个网站、API、客服地址、离线�
 
 `assets/oss/example.jsonc`
 
-客户端打包时只从 `branding.yaml` 读取一个远程入口 `oss_url`，对应文件需要是加密后的 `.oss` 内容：
+客户端打包时从 `branding.yaml` 的 `oss_urls` 读取远程入口，单个或多个 OSS 都使用列表形式，对应文件需要是加密后的 `.oss` 内容：
 
-1. 先尝试通过 HTTPS 下载 `oss_url`，使用 `GVBOARD_OSS_KEY` 解密并校验；
+1. 按配置顺序逐条尝试通过 HTTPS 下载远程 OSS 地址，使用 `GVBOARD_OSS_KEY` 解密并校验；当前线路失败时继续尝试下一条线路；
 2. 远程失败时，如果 `build_config.yaml` 的 `bundle_fallback_oss` 为 `true`，使用由 `branding.yaml` 生成的本地明文兜底配置；
 3. 远程和兜底都不可用时，使用本地缓存（如有）；没有缓存则登录页提示无配置/网络异常。
 
@@ -221,14 +224,13 @@ OSS 配置用于告诉客户端使用哪个网站、API、客服地址、离线�
 | `offline.enabled` | 是 | API 不可用时，是否允许已登录用户进入离线模式。 |
 | `offline.max_days` | 是 | 离线允许使用的最长天数。 |
 | `client_update` | 是 | 客户端更新提示信息；不启用时各值可为空。 |
-| `network.oss_timeout_seconds` | 是 | 下载 OSS 的超时时间。 |
 | `network.api_timeout_seconds` | 是 | API 请求超时时间。 |
 | `network.api_retry_count` | 是 | API 请求失败后的重试次数。 |
 
 ### 远程 OSS 地址的注意事项
 
 - 远程地址必须使用 HTTPS，并且返回内容必须是纯文本 Base64，不要返回 JSON 包装对象、HTML 错误页或带 Markdown 的内容。
-- `branding.yaml` 的 `oss_url` 应当指向加密后的 `.oss` 文件，而不是明文 `.json`。
+- `branding.yaml` 的 `oss_urls` 应当指向加密后的 `.oss` 文件，而不是明文 `.json`。
 - 如果使用 GitHub Pages、对象存储或 CDN 托管文件，确认匿名请求可以读取文件，并确认 CDN 不会把内容改写成 HTML。
 - 更新远程 OSS 文件后不需要重新打包客户端；客户端每次启动都会在后台尝试获取。若要切换密钥，则必须重新打包并更新 `GVBOARD_OSS_KEY`。
 - 远程 OSS 的 `oss_id` 不要与兜底配置的 `<application_id>.fallback` 相同，否则本地缓存键会冲突。
@@ -300,7 +302,8 @@ dart run tool/encrypt_oss.dart `
 把 `client.oss` 上传到自己的 HTTPS 静态文件地址，确认它返回的是纯 Base64 文本。然后把地址写入 `branding.yaml`：
 
 ```yaml
-oss_url: https://example.com/client.oss
+oss_urls:
+  - https://example.com/client.oss
 fallback_api_urls:
   - https://api.example.com
 ```
@@ -367,7 +370,7 @@ dart run tool/build.dart linux
 
 ### 远程 OSS 加载失败
 
-依次检查：`branding.yaml` 的 `oss_url` 是否为 HTTPS、文件是否可匿名访问、返回值是否为纯 Base64、加密密钥是否一致、明文配置是否为合法 JSON，以及 `apis` 是否至少包含一个有效 API。远程失败后会尝试由 `branding.yaml` 生成的兜底配置（如果 `build_config.yaml` 的 `bundle_fallback_oss: true` 且 `fallback_api_urls` 非空），否则只能依赖本地缓存。也可以在登录页点击闪电按钮刷新重试。
+依次检查：`branding.yaml` 的 `oss_urls` 是否为 HTTPS、文件是否可匿名访问、返回值是否为纯 Base64、加密密钥是否一致、明文配置是否为合法 JSON，以及 `apis` 是否至少包含一个有效 API。远程失败后会尝试由 `branding.yaml` 生成的兜底配置（如果 `build_config.yaml` 的 `bundle_fallback_oss: true` 且 `fallback_api_urls` 非空），否则只能依赖本地缓存。也可以在登录页点击闪电按钮刷新重试。
 
 ### 包名或版本号不合法
 

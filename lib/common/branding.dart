@@ -24,12 +24,30 @@ const defaultCustomerServiceUrl = String.fromEnvironment(
   'CLIENT_CUSTOMER_SERVICE_URL',
 );
 
-const defaultOssUrl = String.fromEnvironment('CLIENT_OSS_URL');
+const _defaultOssUrlsEncoded = String.fromEnvironment('CLIENT_OSS_URLS');
 
 const bundleFallbackOss = bool.fromEnvironment(
   'CLIENT_BUNDLE_FALLBACK_OSS',
   defaultValue: true,
 );
+
+/// Remote encrypted OSS URLs in their configured order.
+///
+/// `CLIENT_OSS_URLS` is emitted by the branding build as a Base64 JSON list.
+List<String> get defaultOssUrls {
+  if (_defaultOssUrlsEncoded.trim().isEmpty) return const [];
+  try {
+    final decoded = utf8.decode(base64Decode(_defaultOssUrlsEncoded));
+    final value = jsonDecode(decoded);
+    if (value is! List) return const [];
+    return [
+      for (final item in value)
+        if (item is String && item.trim().isNotEmpty) item.trim(),
+    ];
+  } on Object {
+    return const [];
+  }
+}
 
 const _defaultFallbackApiUrlsEncoded = String.fromEnvironment(
   'CLIENT_FALLBACK_API_URLS',

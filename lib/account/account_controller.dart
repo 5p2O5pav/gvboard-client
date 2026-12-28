@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../common/auth_activity.dart';
 import '../common/branding.dart';
 import '../gvboard/gvboard.dart';
 import '../oss/oss.dart';
@@ -36,12 +37,22 @@ class AccountController extends ValueNotifier<AccountState> {
   String? _dashboardStatEmail;
   int? _selectedSubscriptionId;
   final Completer<void> _initialOnlineAttempt = Completer<void>();
+  final AuthActivityLog authLog = AuthActivityLog();
+  final Map<String, String> _preferredApiByOssId = {};
+  final List<AuthActivityCallback> _refreshingOssListeners = [];
 
   AccountState get state => value;
   OssConfig? get oss => value.oss;
   GvboardApi? get api => _api;
   List<GvboardSubscription> get subscriptions => _subscriptions;
   int? get selectedSubscriptionId => _selectedSubscriptionId;
+
+  String? preferredApiIdFor(String ossId) => _preferredApiByOssId[ossId];
+
+  void recordPreferredApi(String ossId, String apiId) {
+    if (ossId.isEmpty || apiId.isEmpty) return;
+    _preferredApiByOssId[ossId] = apiId;
+  }
 
   /// Finishes when the cold-start background restore has reached a final
   /// online/offline/expired/auth state, so startup work can decide whether an
@@ -320,12 +331,9 @@ class AccountController extends ValueNotifier<AccountState> {
     try {
       final credentials = await _credentials.read();
       // Restore local state first while refreshing OSS in the background.
-      _configs = await _ossRepository.loadCached();
-      if (_configs.isEmpty) {
-        // A first-time user has no local state, so a bundled/remote config is
-        // required before the login page can be shown.
-        _configs = await _ossRepository.loadBundledOrCached();
-      }
+      _configs = await _ossRepository.loadBundledOrCached(
+        onActivity: authLog.add,
+      );
       if (_configs.isEmpty) throw const FormatException('没有可用的 OSS 配置');
       final hasOssCache = (await _ossRepository.loadCached()).isNotEmpty;
       final config = _preferredConfig(_configs, credentials?.ossId);
@@ -338,7 +346,7 @@ class AccountController extends ValueNotifier<AccountState> {
           ),
         );
         _completeInitialOnlineAttempt();
-        unawaited(_refreshOss());
+        unawaited(_refreshOss(onActivity: authLog.add));
         return;
       }
       await _loadSubscriptions(credentials.email);
@@ -373,10 +381,35 @@ class AccountController extends ValueNotifier<AccountState> {
   }
 
   OssConfig _preferredConfig(List<OssConfig> configs, String? ossId) {
-    for (final config in configs) {
+    final nonFallback = [
+      for (final config in configs)
+        if (!config.isBundledFallback) config,
+    ];
+    final candidates = nonFallback.isEmpty ? configs : nonFallback;
+    for (final config in candidates) {
       if (config.ossId == ossId) return config;
     }
-    return configs.first;
+    return candidates.first;
+  }
+
+  List<OssConfig> _orderConfigs(
+    Iterable<OssConfig> configs, {
+    String? preferredOssId,
+  }) {
+    final all = configs.toList();
+    final ordered = [
+      for (final config in all)
+        if (!config.isBundledFallback) config,
+      for (final config in all)
+        if (config.isBundledFallback) config,
+    ];
+    if (preferredOssId != null) {
+      final index = ordered.indexWhere(
+        (config) => !config.isBundledFallback && config.ossId == preferredOssId,
+      );
+      if (index > 0) ordered.insert(0, ordered.removeAt(index));
+    }
+    return ordered;
   }
 
   bool _offlineAllowed(OssConfig config, int? lastOnlineAt) {
@@ -404,7 +437,7 @@ class AccountController extends ValueNotifier<AccountState> {
     _onlineAttemptActive = true;
     final epoch = _sessionEpoch;
     bool cancelled() => _disposed || epoch != _sessionEpoch;
-    final refresh = _refreshOss();
+    final refresh = _refreshOss(onActivity: authLog.add);
     Future<void>(() async {
       List<OssConfig>? refreshed;
       try {
@@ -450,33 +483,54 @@ class AccountController extends ValueNotifier<AccountState> {
   }
 
   /// Re-runs the OSS refresh round without overlapping one already in flight.
-  Future<void> refreshOss() async {
-    await _refreshOss();
+  Future<void> refreshOss({AuthActivityCallback? onActivity}) async {
+    await _refreshOss(onActivity: onActivity);
   }
 
-  Future<List<OssConfig>?> _refreshOss() {
+  Future<List<OssConfig>?> _refreshOss({AuthActivityCallback? onActivity}) {
+    if (onActivity != null) _refreshingOssListeners.add(onActivity);
     final inFlight = _refreshingOssFuture;
     if (inFlight != null) return inFlight;
+    void emit(AuthActivity activity) {
+      for (final listener in List<AuthActivityCallback>.of(
+        _refreshingOssListeners,
+      )) {
+        listener(activity);
+      }
+    }
+
     late final Future<List<OssConfig>?> future;
-    future = _doRefreshOss().whenComplete(() {
+    future = _doRefreshOss(emit).whenComplete(() {
       if (identical(_refreshingOssFuture, future)) {
         _refreshingOssFuture = null;
+        _refreshingOssListeners.clear();
       }
     });
     _refreshingOssFuture = future;
     return future;
   }
 
-  Future<List<OssConfig>?> _doRefreshOss() async {
+  Future<List<OssConfig>?> _doRefreshOss(
+    AuthActivityCallback onActivity,
+  ) async {
     try {
-      final configs = await _ossRepository.refreshBundled();
+      final configs = await _ossRepository.refreshBundled(
+        onActivity: onActivity,
+      );
       _configs = configs;
       final config = _preferredConfig(configs, state.oss?.ossId);
       if (state.oss != config || !state.hasOssCache) {
         _setState(state.copyWith(oss: config, hasOssCache: true));
       }
       return configs;
-    } on Object {
+    } on Object catch (error) {
+      onActivity(
+        AuthActivity(
+          phase: AuthActivityPhase.oss,
+          type: AuthActivityType.ossRefreshFailed,
+          failure: _failureFromError(error),
+        ),
+      );
       return null;
     }
   }
@@ -604,14 +658,7 @@ class AccountController extends ValueNotifier<AccountState> {
     void Function(ReconnectStage stage)? onStage,
     bool Function()? isCancelled,
   }) async {
-    final ordered = [...configs]
-      ..sort(
-        (a, b) => a.ossId == credentials.ossId
-            ? -1
-            : b.ossId == credentials.ossId
-            ? 1
-            : 0,
-      );
+    final ordered = _orderConfigs(configs, preferredOssId: credentials.ossId);
     for (final config in ordered) {
       if (isCancelled?.call() ?? false) return false;
       try {
@@ -664,24 +711,19 @@ class AccountController extends ValueNotifier<AccountState> {
           api.token = null;
         } else {
           onStage?.call(ReconnectStage.switchingApi);
-          if (!await api.selectReachableApi()) {
-            throw const GvboardApiException('API 不可达');
-          }
         }
       } on Object {
         onStage?.call(ReconnectStage.switchingApi);
-        if (!await api.selectReachableApi()) {
-          throw const GvboardApiException('API 不可达');
-        }
       }
     }
     if (cancelled()) return false;
     onStage?.call(ReconnectStage.signingIn);
     final result = await api
-        .login(credentials.email, credentials.password, failover: false)
+        .login(credentials.email, credentials.password)
         .timeout(const Duration(seconds: 10));
     if (cancelled()) return false;
     api.token = result.token;
+    recordPreferredApi(config.ossId, api.currentApiId);
     onStage?.call(ReconnectStage.loadingUser);
     final user = await api.userInfo().timeout(const Duration(seconds: 10));
     if (cancelled()) return false;
@@ -694,31 +736,46 @@ class AccountController extends ValueNotifier<AccountState> {
     );
   }
 
-  Future<void> login(String email, String password) async {
+  Future<void> login(
+    String email,
+    String password, {
+    AuthActivityCallback? onActivity,
+  }) async {
     final config = oss;
     if (config == null) return;
     _sessionEpoch++;
     _setState(AccountState(status: AccountStatus.authenticating, oss: config));
     Object? lastError;
-    for (final candidate in _configs.isEmpty ? [config] : _configs) {
+    final candidates = _orderConfigs(
+      _configs.isEmpty ? [config] : _configs,
+      preferredOssId: config.ossId,
+    );
+    for (final candidate in candidates) {
       try {
         final api = _createApi(candidate);
-        GvboardAuthResult result;
-        try {
-          result = await api.login(email.trim(), password, failover: false);
-        } on GvboardApiException catch (error) {
-          if (_isAuthenticationError(error)) rethrow;
-          if (!await api.selectReachableApi()) rethrow;
-          result = await api.login(email.trim(), password, failover: false);
-        } on Object {
-          if (!await api.selectReachableApi()) rethrow;
-          result = await api.login(email.trim(), password, failover: false);
-        }
+        final result = await api.login(
+          email.trim(),
+          password,
+          onActivity: onActivity,
+        );
         if (result.token.isEmpty) {
           throw const GvboardApiException('登录响应缺少 Token');
         }
         api.token = result.token;
+        recordPreferredApi(candidate.ossId, api.currentApiId);
+        onActivity?.call(
+          const AuthActivity(
+            phase: AuthActivityPhase.login,
+            type: AuthActivityType.authLoadingUser,
+          ),
+        );
         final user = await api.userInfo();
+        onActivity?.call(
+          const AuthActivity(
+            phase: AuthActivityPhase.login,
+            type: AuthActivityType.authSaving,
+          ),
+        );
         final now = DateTime.now().millisecondsSinceEpoch;
         await _credentials.save(
           email: email.trim(),
@@ -738,6 +795,12 @@ class AccountController extends ValueNotifier<AccountState> {
             lastOnlineAt: now,
           ),
         );
+        onActivity?.call(
+          const AuthActivity(
+            phase: AuthActivityPhase.login,
+            type: AuthActivityType.authSuccess,
+          ),
+        );
         return;
       } on GvboardApiException catch (error) {
         lastError = error;
@@ -747,6 +810,13 @@ class AccountController extends ValueNotifier<AccountState> {
       }
     }
     if (lastError != null) {
+      onActivity?.call(
+        AuthActivity(
+          phase: AuthActivityPhase.login,
+          type: AuthActivityType.authFailed,
+          failure: _failureFromError(lastError),
+        ),
+      );
       _setState(
         AccountState(
           status: AccountStatus.unauthenticated,
@@ -766,57 +836,135 @@ class AccountController extends ValueNotifier<AccountState> {
     String password, {
     String inviteCode = '',
     String emailCode = '',
+    AuthActivityCallback? onActivity,
   }) async {
     final config = oss;
     if (config == null) return;
     _sessionEpoch++;
-    final api = _createApi(config);
-    final result = await api.register(
-      email: email.trim(),
-      password: password,
-      inviteCode: inviteCode.trim(),
-      emailCode: emailCode.trim(),
-    );
-    if (result.token.isEmpty) throw const GvboardApiException('注册响应缺少 Token');
-    api.token = result.token;
-    final user = await api.userInfo();
-    final now = DateTime.now().millisecondsSinceEpoch;
-    await _credentials.save(
-      email: email.trim(),
-      password: password,
-      token: result.token,
-      ossId: config.ossId,
-      apiId: api.currentApiId,
-      lastOnlineAt: now,
-    );
-    await _saveCachedUser(user);
-    _setState(
-      AccountState(
-        status: AccountStatus.online,
-        oss: config,
-        user: user,
-        hasOssCache: state.hasOssCache,
+    try {
+      final api = _createApi(config);
+      final result = await api.register(
+        email: email.trim(),
+        password: password,
+        inviteCode: inviteCode.trim(),
+        emailCode: emailCode.trim(),
+        onActivity: onActivity,
+      );
+      if (result.token.isEmpty) throw const GvboardApiException('注册响应缺少 Token');
+      api.token = result.token;
+      recordPreferredApi(config.ossId, api.currentApiId);
+      onActivity?.call(
+        const AuthActivity(
+          phase: AuthActivityPhase.register,
+          type: AuthActivityType.authLoadingUser,
+        ),
+      );
+      final user = await api.userInfo();
+      onActivity?.call(
+        const AuthActivity(
+          phase: AuthActivityPhase.register,
+          type: AuthActivityType.authSaving,
+        ),
+      );
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await _credentials.save(
+        email: email.trim(),
+        password: password,
+        token: result.token,
+        ossId: config.ossId,
+        apiId: api.currentApiId,
         lastOnlineAt: now,
-      ),
-    );
+      );
+      await _saveCachedUser(user);
+      _setState(
+        AccountState(
+          status: AccountStatus.online,
+          oss: config,
+          user: user,
+          hasOssCache: state.hasOssCache,
+          lastOnlineAt: now,
+        ),
+      );
+      onActivity?.call(
+        const AuthActivity(
+          phase: AuthActivityPhase.register,
+          type: AuthActivityType.authSuccess,
+        ),
+      );
+    } on Object catch (error) {
+      onActivity?.call(
+        AuthActivity(
+          phase: AuthActivityPhase.register,
+          type: AuthActivityType.authFailed,
+          failure: _failureFromError(error),
+        ),
+      );
+      rethrow;
+    }
   }
 
-  Future<void> sendEmailCode(String email, String scene) async {
+  Future<void> sendEmailCode(
+    String email,
+    String scene, {
+    AuthActivityCallback? onActivity,
+  }) async {
     final config = oss;
     if (config == null) return;
-    await _createApi(config).sendEmailCode(email.trim(), scene);
+    try {
+      final api = _createApi(config);
+      await api.sendEmailCode(email.trim(), scene, onActivity: onActivity);
+      recordPreferredApi(config.ossId, api.currentApiId);
+      onActivity?.call(
+        const AuthActivity(
+          phase: AuthActivityPhase.emailCode,
+          type: AuthActivityType.authSuccess,
+        ),
+      );
+    } on Object catch (error) {
+      onActivity?.call(
+        AuthActivity(
+          phase: AuthActivityPhase.emailCode,
+          type: AuthActivityType.authFailed,
+          failure: _failureFromError(error),
+        ),
+      );
+      rethrow;
+    }
   }
 
   Future<void> resetPassword({
     required String email,
     required String password,
     required String code,
+    AuthActivityCallback? onActivity,
   }) async {
     final config = oss;
     if (config == null) return;
-    await _createApi(
-      config,
-    ).resetPassword(email: email.trim(), password: password, code: code.trim());
+    try {
+      final api = _createApi(config);
+      await api.resetPassword(
+        email: email.trim(),
+        password: password,
+        code: code.trim(),
+        onActivity: onActivity,
+      );
+      recordPreferredApi(config.ossId, api.currentApiId);
+      onActivity?.call(
+        const AuthActivity(
+          phase: AuthActivityPhase.reset,
+          type: AuthActivityType.authSuccess,
+        ),
+      );
+    } on Object catch (error) {
+      onActivity?.call(
+        AuthActivity(
+          phase: AuthActivityPhase.reset,
+          type: AuthActivityType.authFailed,
+          failure: _failureFromError(error),
+        ),
+      );
+      rethrow;
+    }
   }
 
   Future<bool> _finishRestore(
@@ -836,6 +984,7 @@ class AccountController extends ValueNotifier<AccountState> {
   }) async {
     bool cancelled() => isCancelled?.call() ?? false;
     if (cancelled()) return false;
+    recordPreferredApi(config.ossId, api.currentApiId);
     final now = DateTime.now().millisecondsSinceEpoch;
     await _credentials.save(
       email: credentials.email,
@@ -862,6 +1011,8 @@ class AccountController extends ValueNotifier<AccountState> {
 
   GvboardApi _createApi(OssConfig config) {
     final api = _apiFactory(config);
+    final preferred = _preferredApiByOssId[config.ossId];
+    if (preferred != null) api.selectApi(preferred);
     _api = api;
     return api;
   }
@@ -870,6 +1021,7 @@ class AccountController extends ValueNotifier<AccountState> {
   /// cached profile/subscription data.
   Future<void> logout() async {
     _sessionEpoch++;
+    authLog.clear();
     await _credentials.clear();
     _api = null;
     _setState(
@@ -894,11 +1046,45 @@ class AccountController extends ValueNotifier<AccountState> {
   @override
   void dispose() {
     _disposed = true;
+    authLog.dispose();
     super.dispose();
   }
 
   bool _isAuthenticationError(GvboardApiException error) {
     final statusCode = error.statusCode;
-    return statusCode != null && statusCode >= 400 && statusCode < 500;
+    return statusCode != null &&
+        statusCode >= 400 &&
+        statusCode < 500 &&
+        statusCode != 404 &&
+        statusCode != 405 &&
+        statusCode != 408;
+  }
+
+  AuthFailureInfo _failureFromError(Object? error) {
+    if (error is GvboardApiException) {
+      final status = error.statusCode;
+      return AuthFailureInfo(
+        kind: status == null
+            ? AuthFailureKind.server
+            : status >= 500
+            ? AuthFailureKind.server
+            : AuthFailureKind.http,
+        statusCode: status,
+        detail: error.message,
+      );
+    }
+    if (error is OssConfigException) {
+      return AuthFailureInfo(kind: error.kind, detail: error.message);
+    }
+    if (error is FormatException) {
+      return AuthFailureInfo(
+        kind: AuthFailureKind.format,
+        detail: error.message,
+      );
+    }
+    return AuthFailureInfo(
+      kind: AuthFailureKind.unknown,
+      detail: error == null ? '网络异常' : '$error',
+    );
   }
 }

@@ -8,8 +8,12 @@ application_id: com.follow.gvboard
 version: 0.0.1
 build_number: 2026102401
 
-website_url: https://gvboard.161486.xyz
+website_url: https://www.316191.xyz/main/
 customer_service_url: https://sever.326292.xyz/chat.html
-oss_url: https://oss.161486.xyz/demo.json
+oss_urls: 
+  - https://oss.161486.xyz/demo.json
+  - https://update.326292.xyz/demo.json
 fallback_api_urls:
   - https://gvboard.161486.xyz/api/ehldtufcvf
+  - https://www.316191.xyz/api/ehldtufcvf
+  - https://a.316191.xyz/api/ehldtufcvf

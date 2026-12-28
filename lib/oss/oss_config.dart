@@ -92,18 +92,15 @@ class OssClientUpdate {
 
 class OssNetworkPolicy {
   const OssNetworkPolicy({
-    required this.ossTimeoutSeconds,
     required this.apiTimeoutSeconds,
     required this.apiRetryCount,
   });
 
-  final int ossTimeoutSeconds;
   final int apiTimeoutSeconds;
   final int apiRetryCount;
 
   factory OssNetworkPolicy.fromJson(Map<String, dynamic> json) {
     return OssNetworkPolicy(
-      ossTimeoutSeconds: (json['oss_timeout_seconds'] as num?)?.toInt() ?? 8,
       apiTimeoutSeconds: (json['api_timeout_seconds'] as num?)?.toInt() ?? 10,
       apiRetryCount: (json['api_retry_count'] as num?)?.toInt() ?? 1,
     );
@@ -132,6 +129,11 @@ class OssConfig {
   final OssClientUpdate clientUpdate;
   final OssNetworkPolicy network;
   final String websiteUrl;
+
+  /// Whether this is the packaged plaintext fallback configuration generated
+  /// from `branding.yaml`, which must only be used after all remote/cached
+  /// configurations have been exhausted.
+  bool get isBundledFallback => ossId == '$appApplicationId.fallback';
 
   String get officialWebsite {
     final uri = Uri.tryParse(websiteUrl);

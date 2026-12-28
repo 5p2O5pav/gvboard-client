@@ -97,13 +97,30 @@ void main() {
           'name': 'Demo',
           'month_price': 1200,
           'transfer_enable': 298,
-          'content': '<strong>高速通道</strong><br>流畅播放',
+          'content': '<strong>高速通道</strong><br>\n流畅播放',
         },
       ],
     );
     when(api.subscriptions).thenAnswer((_) async => []);
     await _pump(tester, _Account(api), const StoreView());
     expect(find.textContaining('高速通道', findRichText: true), findsOneWidget);
+    expect(find.textContaining('流畅播放', findRichText: true), findsOneWidget);
+    final descriptions = tester
+        .widgetList<Text>(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Text &&
+                widget.textSpan != null &&
+                (widget.textSpan!.toPlainText().contains('高速通道') ||
+                    widget.textSpan!.toPlainText().contains('流畅播放')),
+          ),
+        )
+        .toList();
+    expect(descriptions, hasLength(2));
+    expect(descriptions.first.textSpan!.toPlainText(), '高速通道');
+    expect(descriptions.last.textSpan!.toPlainText(), '流畅播放');
+    expect(descriptions.first.style!.height, 20 / 15);
+    expect(descriptions.last.style!.height, 20 / 15);
     verifyNever(api.subscriptions);
     await tester.tap(find.text('购买'));
     await tester.pumpAndSettle();
@@ -112,6 +129,23 @@ void main() {
       lessThan(tester.getTopLeft(find.text('选择周期')).dy),
     );
     verify(api.subscriptions).called(1);
+  });
+
+  testWidgets('store header shows shortcuts without the page title', (
+    tester,
+  ) async {
+    final api = _Api();
+    when(api.plans).thenAnswer((_) async => []);
+    when(api.orders).thenAnswer((_) async => []);
+    await _pump(tester, _Account(api), const StoreView());
+    expect(find.text('商店'), findsNothing);
+    expect(find.text('官网'), findsOneWidget);
+    expect(find.text('客服'), findsOneWidget);
+    expect(find.text('订单'), findsOneWidget);
+    expect(find.text('订单记录'), findsNothing);
+    await tester.tap(find.text('订单'));
+    await tester.pumpAndSettle();
+    expect(find.byType(StoreOrdersPage), findsOneWidget);
   });
 
   testWidgets('renew intent opens the current plan purchase sheet', (

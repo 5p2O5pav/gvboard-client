@@ -28,7 +28,7 @@ void main() {
   });
 
   test('runtime branding defaults are only injected by the build wrapper', () {
-    expect(defaultOssUrl, isEmpty);
+    expect(defaultOssUrls, isEmpty);
     expect(defaultFallbackApiUrls, isEmpty);
     expect(buildBundledFallbackOssConfig(), isNull);
   });

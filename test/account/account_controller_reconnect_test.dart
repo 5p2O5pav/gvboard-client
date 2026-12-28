@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:gvboard/account/account.dart';
+import 'package:gvboard/common/auth_activity.dart';
 import 'package:gvboard/gvboard/gvboard.dart';
 import 'package:gvboard/oss/oss.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,7 +57,9 @@ class _FakeOssRepository extends OssRepository {
   final List<OssConfig>? configs;
 
   @override
-  Future<List<OssConfig>> refreshBundled() async {
+  Future<List<OssConfig>> refreshBundled({
+    AuthActivityCallback? onActivity,
+  }) async {
     final items = configs;
     if (items == null) throw const FormatException('offline');
     return items;
@@ -68,9 +71,7 @@ class _FakeApi extends GvboardApi {
 
   final userInfoResults = <Object>[];
   final loginResults = <Object>[];
-  final selectReachableResults = <bool>[];
   int loginCalls = 0;
-  int selectReachableCalls = 0;
   Completer<void>? userInfoGate;
   Completer<void>? userInfoStarted;
 
@@ -90,17 +91,15 @@ class _FakeApi extends GvboardApi {
     String email,
     String password, {
     bool failover = true,
+    AuthActivityCallback? onActivity,
   }) async {
     loginCalls++;
+    if (loginResults.isEmpty) {
+      throw const GvboardApiException('offline');
+    }
     final next = loginResults.removeAt(0);
     if (next is Exception) throw next;
     return next as GvboardAuthResult;
-  }
-
-  @override
-  Future<bool> selectReachableApi() async {
-    selectReachableCalls++;
-    return selectReachableResults.removeAt(0);
   }
 }
 
@@ -197,7 +196,6 @@ void main() {
   test('falls back to API selection and password login with stages', () async {
     final env = create();
     env.api.userInfoResults.add(const GvboardApiException('timeout'));
-    env.api.selectReachableResults.add(true);
     env.api.loginResults.add(
       const GvboardAuthResult(token: 'new', isAdmin: false),
     );
@@ -206,7 +204,6 @@ void main() {
     final restored = await env.controller.reconnect();
 
     expect(restored, isTrue);
-    expect(env.api.selectReachableCalls, 1);
     expect(env.api.loginCalls, 1);
     expect(env.credentials.stored!.token, 'new');
     expect(env.controller.state.status, AccountStatus.online);
@@ -241,7 +238,6 @@ void main() {
     () async {
       final env = create(lastOnlineAt: 1);
       env.api.userInfoResults.add(const GvboardApiException('timeout'));
-      env.api.selectReachableResults.add(false);
 
       final restored = await env.controller.reconnect();
 
@@ -254,6 +250,7 @@ void main() {
       expect(env.stages, [
         ReconnectStage.checkingSession,
         ReconnectStage.switchingApi,
+        ReconnectStage.signingIn,
         ReconnectStage.refreshingOss,
       ]);
       expect(env.credentials.saves, 0);
@@ -413,4 +410,62 @@ void main() {
     expect(env.controller.state.status, AccountStatus.online);
     expect(env.api.userInfoResults, isEmpty);
   });
+  test(
+    'refresh replaces bundled fallback with fresh remote configuration',
+    () async {
+      final remote = OssConfig.fromJson({
+        'schema_version': 1,
+        'oss_id': 'remote',
+        'brand': {'name': 'GVBoard'},
+        'apis': [
+          {'id': 'remote-api', 'base_url': 'https://remote.example.com'},
+        ],
+        'offline': {'enabled': true, 'max_days': 7},
+      });
+      final fallbackConfig = OssConfig.fromJson({
+        'schema_version': 1,
+        'oss_id': 'com.follow.gvboard.fallback',
+        'brand': {'name': 'GVBoard'},
+        'apis': [
+          {'id': 'fallback-api', 'base_url': 'https://fallback.example.com'},
+        ],
+        'offline': {'enabled': true, 'max_days': 7},
+      });
+      final credentials = _MemoryCredentials(null);
+      final controller = AccountController(
+        credentials: credentials,
+        ossRepository: _FakeOssRepository([remote, fallbackConfig]),
+      );
+      addTearDown(controller.dispose);
+      controller.value = AccountState(
+        status: AccountStatus.unauthenticated,
+        oss: fallbackConfig,
+      );
+
+      await controller.refreshOss();
+
+      expect(controller.state.oss?.ossId, 'remote');
+    },
+  );
+
+  test(
+    'failed remote refresh keeps the current remote configuration',
+    () async {
+      final config = _config();
+      final credentials = _MemoryCredentials(null);
+      final controller = AccountController(
+        credentials: credentials,
+        ossRepository: _FakeOssRepository(),
+      );
+      addTearDown(controller.dispose);
+      controller.value = AccountState(
+        status: AccountStatus.unauthenticated,
+        oss: config,
+      );
+
+      await controller.refreshOss();
+
+      expect(controller.state.oss?.ossId, config.ossId);
+    },
+  );
 }

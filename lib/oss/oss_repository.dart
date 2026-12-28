@@ -1,79 +1,248 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:cryptography/cryptography.dart';
 import 'package:dio/dio.dart';
+import 'package:gvboard/common/auth_activity.dart';
 import 'package:gvboard/common/constant.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'oss_config.dart';
 
+class OssConfigException implements Exception {
+  const OssConfigException(this.kind, this.message);
+
+  final AuthFailureKind kind;
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+typedef OssRemoteLoader = Future<OssConfig> Function(String url);
+
 class OssRepository {
-  OssRepository({Dio? dio}) : _dio = dio ?? Dio();
+  OssRepository({
+    Dio? dio,
+    List<String>? remoteUrls,
+    OssRemoteLoader? remoteLoader,
+  }) : _dio = dio ?? Dio(),
+       _remoteUrls = remoteUrls ?? defaultOssUrls,
+       _remoteLoader = remoteLoader;
 
   final Dio _dio;
+  final List<String> _remoteUrls;
+  final OssRemoteLoader? _remoteLoader;
 
-  Future<OssConfig> loadBundled() async {
-    final configs = await loadBundledAll();
+  Future<OssConfig> loadBundled({AuthActivityCallback? onActivity}) async {
+    final configs = await loadBundledAll(onActivity: onActivity);
     if (configs.isEmpty) throw const FormatException('没有可用的 OSS 配置');
     return configs.first;
   }
 
-  Future<List<OssConfig>> loadBundledAll() async {
-    final configs = <OssConfig>[];
-    if (defaultOssUrl.isNotEmpty) {
-      try {
-        configs.add(await loadRemoteEncrypted(defaultOssUrl));
-      } on Object {
-        // The remote OSS is always preferred; failures fall through to the
-        // bundled fallback when enabled.
-      }
-    }
-    if (bundleFallbackOss) {
-      final fallback = buildBundledFallbackOssConfig();
+  Future<List<OssConfig>> loadBundledAll({
+    AuthActivityCallback? onActivity,
+  }) async {
+    void emit(AuthActivity activity) => onActivity?.call(activity);
+    final configs = await _loadRemoteConfigs(onActivity: onActivity);
+    if (configs.isNotEmpty) {
+      final fallback = bundleFallbackOss
+          ? buildBundledFallbackOssConfig()
+          : null;
       if (fallback != null) configs.add(fallback);
+      return configs;
+    }
+    emit(
+      const AuthActivity(
+        phase: AuthActivityPhase.oss,
+        type: AuthActivityType.ossSearchingLocal,
+      ),
+    );
+    emit(
+      const AuthActivity(
+        phase: AuthActivityPhase.oss,
+        type: AuthActivityType.ossCheckingBundled,
+      ),
+    );
+    final fallback = bundleFallbackOss ? buildBundledFallbackOssConfig() : null;
+    if (fallback != null) {
+      configs.add(fallback);
+      emit(
+        AuthActivity(
+          phase: AuthActivityPhase.oss,
+          type: AuthActivityType.ossBundledFound,
+          endpoint: fallback.ossId,
+        ),
+      );
+      emit(
+        const AuthActivity(
+          phase: AuthActivityPhase.oss,
+          type: AuthActivityType.ossLocalFound,
+        ),
+      );
+    } else {
+      emit(
+        const AuthActivity(
+          phase: AuthActivityPhase.oss,
+          type: AuthActivityType.ossBundledMissing,
+        ),
+      );
+    }
+    return configs;
+  }
+
+  Future<List<OssConfig>> _loadRemoteConfigs({
+    AuthActivityCallback? onActivity,
+  }) async {
+    void emit(AuthActivity activity) => onActivity?.call(activity);
+    final configs = <OssConfig>[];
+    final urls = _remoteUrls;
+    if (urls.isEmpty) {
+      emit(
+        const AuthActivity(
+          phase: AuthActivityPhase.oss,
+          type: AuthActivityType.ossRemoteFailed,
+        ),
+      );
+      return configs;
+    }
+    for (var index = 0; index < urls.length; index++) {
+      final attempt = index + 1;
+      emit(
+        AuthActivity(
+          phase: AuthActivityPhase.oss,
+          type: AuthActivityType.ossRemoteAttempt,
+          attempt: attempt,
+          total: urls.length,
+          endpoint: _hostOf(urls[index]),
+        ),
+      );
+      try {
+        final config = await (_remoteLoader ?? loadRemoteEncrypted)(
+          urls[index],
+        );
+        configs.add(config);
+        emit(
+          AuthActivity(
+            phase: AuthActivityPhase.oss,
+            type: AuthActivityType.ossRemoteSuccess,
+            attempt: attempt,
+            total: urls.length,
+            endpoint: _hostOf(urls[index]),
+          ),
+        );
+        return configs;
+      } on Object catch (error) {
+        final failure = _failureFrom(error);
+        if (attempt < urls.length) {
+          emit(
+            AuthActivity(
+              phase: AuthActivityPhase.oss,
+              type: AuthActivityType.ossRemoteFailureRetryNext,
+              attempt: attempt,
+              total: urls.length,
+              endpoint: _hostOf(urls[index]),
+              failure: failure,
+            ),
+          );
+        } else {
+          emit(
+            AuthActivity(
+              phase: AuthActivityPhase.oss,
+              type: AuthActivityType.ossRemoteFailed,
+              attempt: attempt,
+              total: urls.length,
+              endpoint: _hostOf(urls[index]),
+              failure: failure,
+            ),
+          );
+        }
+      }
     }
     return configs;
   }
 
   Future<OssConfig> loadRemoteEncrypted(String url) async {
     if (gvboardOssKey.isEmpty) {
-      throw const FormatException('未配置 $appName OSS 解密密钥');
+      throw const OssConfigException(
+        AuthFailureKind.format,
+        '未配置 $appName OSS 解密密钥',
+      );
     }
     final response = await _dio
         .get<String>(url, options: Options(responseType: ResponseType.plain))
         .timeout(const Duration(seconds: 8));
     final encoded = response.data;
     if (encoded == null || encoded.isEmpty) {
-      throw const FormatException('加密 OSS 配置为空');
+      throw const OssConfigException(AuthFailureKind.format, '加密 OSS 配置为空');
     }
-    final encrypted = base64.decode(encoded.trim());
-    if (encrypted.length <= 12 + 16) {
-      throw const FormatException('加密 OSS 配置长度无效');
+    try {
+      final encrypted = base64.decode(encoded.trim());
+      if (encrypted.length <= 12 + 16) {
+        throw const OssConfigException(AuthFailureKind.format, '加密 OSS 配置长度无效');
+      }
+      final keyBytes = _deriveKey(gvboardOssKey);
+      final secretKey = SecretKey(keyBytes);
+      final box = SecretBox.fromConcatenation(
+        encrypted,
+        nonceLength: 12,
+        macLength: 16,
+      );
+      final clear = await AesGcm.with256bits().decrypt(
+        box,
+        secretKey: secretKey,
+      );
+      final config = OssConfig.fromText(utf8.decode(clear));
+      config.validate(requireApi: true);
+      return config;
+    } on OssConfigException {
+      rethrow;
+    } on FormatException catch (error) {
+      throw OssConfigException(AuthFailureKind.format, error.message);
+    } on Object {
+      throw const OssConfigException(AuthFailureKind.decrypt, 'OSS 配置解密失败');
     }
-    final keyBytes = _deriveKey(gvboardOssKey);
-    final secretKey = SecretKey(keyBytes);
-    final box = SecretBox.fromConcatenation(
-      encrypted,
-      nonceLength: 12,
-      macLength: 16,
-    );
-    final clear = await AesGcm.with256bits().decrypt(box, secretKey: secretKey);
-    final config = OssConfig.fromText(utf8.decode(clear));
-    config.validate(requireApi: true);
-    return config;
   }
 
-  Future<List<OssConfig>> loadBundledOrCached() async {
-    final cached = await loadCached();
-    if (cached.isNotEmpty) return cached;
+  Future<List<OssConfig>> loadBundledOrCached({
+    AuthActivityCallback? onActivity,
+  }) async {
+    void emit(AuthActivity activity) => onActivity?.call(activity);
+    final cached = await loadCached(
+      onActivity: onActivity,
+      reportMissing: false,
+    );
+    if (cached.isNotEmpty) {
+      emit(
+        const AuthActivity(
+          phase: AuthActivityPhase.oss,
+          type: AuthActivityType.ossLocalFound,
+        ),
+      );
+      return cached;
+    }
     try {
-      final configs = await loadBundledAll();
+      final configs = await loadBundledAll(onActivity: onActivity);
       if (configs.isNotEmpty) {
         await saveCached(configs);
         return configs;
       }
-      throw const FormatException('没有可用的 OSS 配置');
+      emit(
+        const AuthActivity(
+          phase: AuthActivityPhase.oss,
+          type: AuthActivityType.ossLocalMissing,
+        ),
+      );
+      return await loadCached();
     } on Object {
+      emit(
+        const AuthActivity(
+          phase: AuthActivityPhase.oss,
+          type: AuthActivityType.ossLocalMissing,
+        ),
+      );
       return loadCached();
     }
   }
@@ -81,16 +250,50 @@ class OssRepository {
   /// Loads the last valid local configurations.
   ///
   /// Cached configurations remain usable until replaced by a valid refresh.
-  Future<List<OssConfig>> loadCached() async {
+  Future<List<OssConfig>> loadCached({
+    AuthActivityCallback? onActivity,
+    bool reportMissing = true,
+  }) async {
+    onActivity?.call(
+      const AuthActivity(
+        phase: AuthActivityPhase.oss,
+        type: AuthActivityType.ossLocalReading,
+      ),
+    );
     final preferences = await SharedPreferences.getInstance();
-    return _readCached(preferences);
+    final configs = await _readCached(preferences);
+    if (configs.isNotEmpty) {
+      onActivity?.call(
+        AuthActivity(
+          phase: AuthActivityPhase.oss,
+          type: AuthActivityType.ossCacheFound,
+          count: configs.length,
+        ),
+      );
+    } else if (reportMissing) {
+      onActivity?.call(
+        const AuthActivity(
+          phase: AuthActivityPhase.oss,
+          type: AuthActivityType.ossLocalMissing,
+        ),
+      );
+    }
+    return configs;
   }
 
   Future<void> saveCached(List<OssConfig> configs) => _saveCache(configs);
 
-  Future<List<OssConfig>> refreshBundled() async {
-    final configs = await loadBundledAll();
-    if (configs.isEmpty) throw const FormatException('没有可用的 OSS 配置');
+  Future<List<OssConfig>> refreshBundled({
+    AuthActivityCallback? onActivity,
+  }) async {
+    // Refresh only tries remote sources. The packaged fallback must not replace
+    // an already working cached remote configuration when a refresh fails.
+    final configs = await _loadRemoteConfigs(onActivity: onActivity);
+    if (configs.isEmpty) {
+      throw const OssConfigException(AuthFailureKind.unknown, '没有可用的远程 OSS 配置');
+    }
+    final fallback = bundleFallbackOss ? buildBundledFallbackOssConfig() : null;
+    if (fallback != null) configs.add(fallback);
     await saveCached(configs);
     return configs;
   }
@@ -135,7 +338,6 @@ class OssRepository {
         'release_notes': config.clientUpdate.releaseNotes,
       },
       'network': {
-        'oss_timeout_seconds': config.network.ossTimeoutSeconds,
         'api_timeout_seconds': config.network.apiTimeoutSeconds,
         'api_retry_count': config.network.apiRetryCount,
       },
@@ -144,15 +346,15 @@ class OssRepository {
 
   Future<void> _saveCache(List<OssConfig> configs) async {
     final preferences = await SharedPreferences.getInstance();
-    for (final config in configs.where((config) => config.apis.isNotEmpty)) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final config in configs.where(
+      (config) => config.apis.isNotEmpty && !config.isBundledFallback,
+    )) {
       await preferences.setString(
         'gvboard.oss.config.${config.ossId}',
         encode(config),
       );
-      await preferences.setInt(
-        'gvboard.oss.cached_at.${config.ossId}',
-        DateTime.now().millisecondsSinceEpoch,
-      );
+      await preferences.setInt('gvboard.oss.cached_at.${config.ossId}', now);
     }
   }
 
@@ -165,6 +367,7 @@ class OssRepository {
       try {
         final config = OssConfig.fromText(raw);
         config.validate(requireApi: true);
+        if (config.isBundledFallback) continue;
         final cachedAt = preferences.getInt(
           'gvboard.oss.cached_at.${config.ossId}',
         );
@@ -175,6 +378,71 @@ class OssRepository {
     }
     configs.sort((a, b) => b.cachedAt.compareTo(a.cachedAt));
     return [for (final entry in configs) entry.config];
+  }
+
+  String? _hostOf(String url) {
+    final uri = Uri.tryParse(url);
+    final host = uri?.host;
+    return host == null || host.isEmpty ? url : host;
+  }
+
+  AuthFailureInfo _failureFrom(Object error) {
+    if (error is OssConfigException) {
+      return AuthFailureInfo(kind: error.kind, detail: error.message);
+    }
+    if (error is TimeoutException) {
+      return const AuthFailureInfo(kind: AuthFailureKind.timeout);
+    }
+    if (error is DioException) {
+      final statusCode = error.response?.statusCode;
+      return switch (error.type) {
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.sendTimeout ||
+        DioExceptionType.receiveTimeout ||
+        DioExceptionType.transformTimeout => const AuthFailureInfo(
+          kind: AuthFailureKind.timeout,
+        ),
+        DioExceptionType.badCertificate => const AuthFailureInfo(
+          kind: AuthFailureKind.tls,
+        ),
+        DioExceptionType.connectionError => const AuthFailureInfo(
+          kind: AuthFailureKind.connection,
+          detail: '网络连接失败',
+        ),
+        DioExceptionType.badResponse => AuthFailureInfo(
+          kind: AuthFailureKind.http,
+          statusCode: statusCode,
+          detail: statusCode == null ? '服务器响应异常' : 'HTTP $statusCode',
+        ),
+        DioExceptionType.cancel => const AuthFailureInfo(
+          kind: AuthFailureKind.unknown,
+          detail: '请求已取消',
+        ),
+        DioExceptionType.unknown =>
+          error.error is SocketException
+              ? const AuthFailureInfo(
+                  kind: AuthFailureKind.connection,
+                  detail: '网络连接失败',
+                )
+              : AuthFailureInfo(
+                  kind: AuthFailureKind.unknown,
+                  detail: error.message ?? '网络异常',
+                ),
+      };
+    }
+    if (error is FormatException) {
+      return AuthFailureInfo(
+        kind: AuthFailureKind.format,
+        detail: error.message,
+      );
+    }
+    if (error is SocketException) {
+      return AuthFailureInfo(
+        kind: AuthFailureKind.connection,
+        detail: error.message,
+      );
+    }
+    return AuthFailureInfo(kind: AuthFailureKind.unknown, detail: '$error');
   }
 
   List<int> _deriveKey(String raw) {
@@ -239,11 +507,7 @@ OssConfig buildFallbackOssConfig({
       updateUrl: '',
       releaseNotes: '',
     ),
-    network: const OssNetworkPolicy(
-      ossTimeoutSeconds: 8,
-      apiTimeoutSeconds: 10,
-      apiRetryCount: 1,
-    ),
+    network: const OssNetworkPolicy(apiTimeoutSeconds: 10, apiRetryCount: 1),
     websiteUrl: websiteUrl,
   );
   config.validate(requireApi: true);
