@@ -4,8 +4,11 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 
+import 'package:meta/meta.dart';
+
 import '../common/auth_activity.dart';
 import '../common/branding.dart';
+import '../common/request.dart' show createVerifiedDio;
 import '../oss/oss.dart';
 import 'subscription.dart';
 import 'user_center.dart';
@@ -35,10 +38,15 @@ class GvboardAuthResult {
 }
 
 class GvboardApi {
-  GvboardApi(this.config, {Dio? dio}) : _dio = dio ?? Dio();
+  GvboardApi(this.config, {Dio? dio}) : _dio = dio ?? createVerifiedDio();
 
   final OssConfig config;
   final Dio _dio;
+
+  /// 生产路径默认使用强制证书校验的客户端（见 [createVerifiedDio]），
+  /// 测试可注入自定义 Dio，因此此 getter 仅用于测试断言接线。
+  @visibleForTesting
+  Dio get dio => _dio;
   String? token;
   int _apiIndex = 0;
 

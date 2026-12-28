@@ -7,6 +7,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:dio/dio.dart';
 import 'package:gvboard/common/auth_activity.dart';
 import 'package:gvboard/common/constant.dart';
+import 'package:gvboard/common/request.dart' show createVerifiedDio;
 import 'package:meta/meta.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -29,11 +30,16 @@ class OssRepository {
     Dio? dio,
     List<String>? remoteUrls,
     OssRemoteLoader? remoteLoader,
-  }) : _dio = dio ?? Dio(),
+  }) : _dio = dio ?? createVerifiedDio(),
        _remoteUrls = remoteUrls ?? defaultOssUrls,
        _remoteLoader = remoteLoader;
 
   final Dio _dio;
+
+  /// 生产路径默认使用强制证书校验的客户端（见 [createVerifiedDio]），
+  /// 测试可注入自定义 Dio，因此此 getter 仅用于测试断言接线。
+  @visibleForTesting
+  Dio get dio => _dio;
   final List<String> _remoteUrls;
   final OssRemoteLoader? _remoteLoader;
 

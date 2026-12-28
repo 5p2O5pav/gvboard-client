@@ -26,7 +26,9 @@ class Request {
     _clashDio = Dio();
     _clashDio.httpClientAdapter = IOHttpClientAdapter(
       createHttpClient: () {
-        final client = HttpClient();
+        // 订阅/配置下载属于敏感通道：即使全局关闭证书校验，这里也必须
+        // 强制校验；走代理路由仍由下面的 findProxy 与全局 override 提供。
+        final client = createVerifiedHttpClient();
         client.findProxy = (Uri uri) {
           client.userAgent = globalState.ua;
           final read = _read;
@@ -85,6 +87,21 @@ class Request {
     }
   }
 }
+
+/// 敏感通道（登录/API、OSS、订阅下载）专用客户端工厂。
+///
+/// `HttpOverrides.global` 会为所有 `HttpClient` 安装两项全局行为：
+/// 关闭证书校验的旁路与走本机代理的路由。敏感通道必须始终校验证书，
+/// 因此这里在构造后清掉旁路回调，同时保留全局 override 的路由职责。
+HttpClient createVerifiedHttpClient() =>
+    HttpClient()..badCertificateCallback = null;
+
+/// 同 [createVerifiedHttpClient]，只是直接产出 Dio 默认适配器形态。
+Dio createVerifiedDio() =>
+    Dio()
+      ..httpClientAdapter = IOHttpClientAdapter(
+        createHttpClient: createVerifiedHttpClient,
+      );
 
 final request = Request();
 
