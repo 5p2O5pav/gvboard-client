@@ -812,13 +812,13 @@ class _PlanCardBody extends StatelessWidget {
             ).difference(DateTime.now()).inDays,
           );
     final soon = !unlimited && !expired && (remainingDays ?? 999) <= 7;
-    final (statusText, statusColor, statusBg) = subscription.banned
-        ? ('停用', const Color(0xFFB42318), const Color(0xFFFEE4E2))
+    final (statusText, (statusColor, statusBg)) = subscription.banned
+        ? ('停用', DashboardStatusColors.danger(context))
         : expired
-        ? ('过期', const Color(0xFFB42318), const Color(0xFFFEE4E2))
+        ? ('过期', DashboardStatusColors.danger(context))
         : soon
-        ? ('即将到期', const Color(0xFFB45309), const Color(0xFFFEF0C7))
-        : ('生效', const Color(0xFF167A3D), const Color(0xFFDEF7E7));
+        ? ('即将到期', DashboardStatusColors.warning(context))
+        : ('生效', DashboardStatusColors.success(context));
     final durationText = unlimited ? '∞' : _formatRemaining(remainingDays ?? 0);
     final refreshText = unlimited
         ? '∞'
@@ -853,10 +853,10 @@ class _PlanCardBody extends StatelessWidget {
     final usageColor = total <= 0
         ? colorScheme.onSurfaceVariant
         : usedShare >= .9
-        ? const Color(0xFFDC2626)
+        ? DashboardStatusColors.usageHigh(context)
         : usedShare >= .6
-        ? const Color(0xFFD97706)
-        : const Color(0xFF16A34A);
+        ? DashboardStatusColors.usageMid(context)
+        : DashboardStatusColors.usageOk(context);
     final ctaLabel =
         subscription.planId != null &&
             !subscription.banned &&
@@ -1669,7 +1669,9 @@ class _StartControl extends ConsumerWidget {
               width: 7,
               height: 7,
               decoration: ShapeDecoration(
-                color: active ? const Color(0xFF16A34A) : colors.thumb,
+                color: active
+                    ? DashboardStatusColors.usageOk(context)
+                    : colors.thumb,
                 shape: AppShape.circle,
               ),
             ),
@@ -1955,7 +1957,7 @@ class _RegionBadge extends StatelessWidget {
               height: 12,
               decoration: ShapeDecoration(
                 color: connected
-                    ? const Color(0xFF16A34A)
+                    ? DashboardStatusColors.usageOk(context)
                     : colorScheme.outline,
                 shape: CircleBorder(
                   side: BorderSide(color: colorScheme.surface, width: 2),
@@ -1978,20 +1980,22 @@ class _LatencyBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final palette = delay == null ? null : _latencyPalette(delay!);
-    final (text, fg, bg) = testing
-        ? ('测速中', const Color(0xFFB45309), const Color(0xFFFEF0C7))
-        : delay == null
-        ? (
-            '—',
-            colorScheme.onSurfaceVariant,
-            colorScheme.surfaceContainerHighest.withValues(alpha: .7),
-          )
-        : (
-            delay! < 0 ? '超时' : '$delay ms',
-            palette!.foreground,
-            palette.background,
-          );
+    final String text;
+    final Color fg;
+    final Color bg;
+    if (testing) {
+      (fg, bg) = DashboardStatusColors.warning(context);
+      text = '测速中';
+    } else if (delay == null) {
+      text = '—';
+      fg = colorScheme.onSurfaceVariant;
+      bg = colorScheme.surfaceContainerHighest.withValues(alpha: .7);
+    } else {
+      final palette = _latencyPalette(context, delay!);
+      text = delay! < 0 ? '超时' : '$delay ms';
+      fg = palette.foreground;
+      bg = palette.background;
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: ShapeDecoration(color: bg, shape: AppShape.full),
@@ -2360,7 +2364,7 @@ class _NodeRow extends ConsumerWidget {
     final subtitle = isGroup
         ? '当前：${resolvedName.isEmpty ? proxy.type : resolvedName}'
         : _nodeSubtitle(proxy);
-    final (latencyText, latencyColor) = _latencyText(delay, phase != null);
+    final (latencyText, latencyColor) = _latencyText(context, delay, phase != null);
     return Material(
       color: selected
           ? primary.withValues(alpha: .1)
@@ -2472,7 +2476,7 @@ class _NodeFlag extends StatelessWidget {
     final code = isGroup ? (name == '故障转移' ? 'F' : 'A') : _regionCode(name);
     final (fg, bg) = isGroup
         ? (name == '故障转移'
-              ? (const Color(0xFF15803D), const Color(0xFFE4F7EA))
+              ? DashboardStatusColors.green(context)
               : (primary, primary.withValues(alpha: .12)))
         : _regionColors(code, colorScheme);
     return Container(
@@ -2499,35 +2503,44 @@ String _nodeSubtitle(Proxy proxy) {
   return type;
 }
 
-({Color foreground, Color background}) _latencyPalette(int delay) {
+({Color foreground, Color background}) _latencyPalette(
+  BuildContext context,
+  int delay,
+) {
   if (delay < 0) {
     return (
-      foreground: const Color(0xFFB42318),
-      background: const Color(0xFFFEE4E2),
+      foreground: DashboardStatusColors.danger(context).$1,
+      background: DashboardStatusColors.danger(context).$2,
     );
   }
   if (delay <= 400) {
     return (
-      foreground: const Color(0xFF15803D),
-      background: const Color(0xFFE3F8E9),
+      foreground: DashboardStatusColors.latencyOk(context).$1,
+      background: DashboardStatusColors.latencyOk(context).$2,
     );
   }
   if (delay <= 900) {
     return (
-      foreground: const Color(0xFFB45309),
-      background: const Color(0xFFFEF0C7),
+      foreground: DashboardStatusColors.warning(context).$1,
+      background: DashboardStatusColors.warning(context).$2,
     );
   }
   return (
-    foreground: const Color(0xFFC2410C),
-    background: const Color(0xFFFFEDD5),
+    foreground: DashboardStatusColors.deepWarning(context).$1,
+    background: DashboardStatusColors.deepWarning(context).$2,
   );
 }
 
-(String, Color) _latencyText(int? delay, bool testing) {
-  if (testing) return ('测速中', const Color(0xFFB45309));
+(String, Color) _latencyText(
+  BuildContext context,
+  int? delay,
+  bool testing,
+) {
+  if (testing) {
+    return ('测速中', DashboardStatusColors.warning(context).$1);
+  }
   if (delay == null) return ('', const Color(0xFF94A3B8));
-  final palette = _latencyPalette(delay);
+  final palette = _latencyPalette(context, delay);
   return (delay < 0 ? '超时' : '$delay ms', palette.foreground);
 }
 
@@ -2586,19 +2599,19 @@ String _regionCode(String name) {
 
 (Color, Color) _regionColors(String code, ColorScheme scheme) {
   if (code == 'HK' || code == 'TW' || code == 'MO') {
-    return (const Color(0xFFBE123C), const Color(0xFFFFE4E8));
+    return DashboardRegionColors.rose(scheme);
   }
   if (code == 'JP' || code == 'KR') {
-    return (const Color(0xFFBE185D), const Color(0xFFFDE8EF));
+    return DashboardRegionColors.pink(scheme);
   }
   if (code == 'SG' || code == 'MY' || code == 'TH' || code == 'VN') {
-    return (const Color(0xFF0369A1), const Color(0xFFE0F2FE));
+    return DashboardRegionColors.sky(scheme);
   }
   if (code == 'US' || code == 'CA') {
-    return (const Color(0xFF4338CA), const Color(0xFFE0E7FF));
+    return DashboardRegionColors.indigo(scheme);
   }
   if (code == 'UK' || code == 'GB' || code == 'DE' || code == 'FR') {
-    return (const Color(0xFF6D28D9), const Color(0xFFEDE9FE));
+    return DashboardRegionColors.purple(scheme);
   }
   return (scheme.primary, scheme.primary.withValues(alpha: .1));
 }

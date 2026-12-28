@@ -60,6 +60,154 @@ class DashboardColors {
   final Color onWarnContainer;
 }
 
+/// 状态徽章、用量与地区标识的语义配色：明暗各一套 (前景, 背景)。
+/// 浅色沿用设计稿原值；深色用同色相的浅前景配深底，保证对比可读。
+abstract final class DashboardStatusColors {
+  static (Color foreground, Color background) _of(
+    BuildContext context, {
+    required Color lightFg,
+    required Color lightBg,
+    required Color darkFg,
+    required Color darkBg,
+  }) => switch (context.colorScheme.brightness) {
+    Brightness.light => (lightFg, lightBg),
+    Brightness.dark => (darkFg, darkBg),
+  };
+
+  static Color _fg(
+    BuildContext context, {
+    required Color light,
+    required Color dark,
+  }) => context.colorScheme.brightness == Brightness.dark ? dark : light;
+
+  /// 过期/停用/超时/高用量。
+  static (Color, Color) danger(BuildContext context) => _of(
+    context,
+    lightFg: const Color(0xFFB42318),
+    lightBg: const Color(0xFFFEE4E2),
+    darkFg: const Color(0xFFFCA5A5),
+    darkBg: const Color(0xFF3F1D20),
+  );
+
+  /// 即将到期/测速中/中等用量。
+  static (Color, Color) warning(BuildContext context) => _of(
+    context,
+    lightFg: const Color(0xFFB45309),
+    lightBg: const Color(0xFFFEF0C7),
+    darkFg: const Color(0xFFF5C169),
+    darkBg: const Color(0xFF3B2A10),
+  );
+
+  /// 高延迟（比 warning 更严重一档）。
+  static (Color, Color) deepWarning(BuildContext context) => _of(
+    context,
+    lightFg: const Color(0xFFC2410C),
+    lightBg: const Color(0xFFFFEDD5),
+    darkFg: const Color(0xFFF7B58C),
+    darkBg: const Color(0xFF3B2412),
+  );
+
+  /// 生效/正常。
+  static (Color, Color) success(BuildContext context) => _of(
+    context,
+    lightFg: const Color(0xFF167A3D),
+    lightBg: const Color(0xFFDEF7E7),
+    darkFg: const Color(0xFF9BD9B0),
+    darkBg: const Color(0xFF12291C),
+  );
+
+  /// 节点栏“故障转移”徽章（浅色与 [success] 略有差异，单独成对保留原值）。
+  static (Color, Color) green(BuildContext context) => _of(
+    context,
+    lightFg: const Color(0xFF15803D),
+    lightBg: const Color(0xFFE4F7EA),
+    darkFg: const Color(0xFF9BD9B0),
+    darkBg: const Color(0xFF12291C),
+  );
+
+  /// 低延迟（≤400ms；浅色与 [success]/[green] 均略有差异，保留原值）。
+  static (Color, Color) latencyOk(BuildContext context) => _of(
+    context,
+    lightFg: const Color(0xFF15803D),
+    lightBg: const Color(0xFFE3F8E9),
+    darkFg: const Color(0xFF9BD9B0),
+    darkBg: const Color(0xFF12291C),
+  );
+
+  /// 仅需前景的强调色：用量进度与连接状态点。
+  static Color usageHigh(BuildContext context) => _fg(
+    context,
+    light: const Color(0xFFDC2626),
+    dark: const Color(0xFFFCA5A5),
+  );
+
+  static Color usageMid(BuildContext context) => _fg(
+    context,
+    light: const Color(0xFFD97706),
+    dark: const Color(0xFFF5C169),
+  );
+
+  static Color usageOk(BuildContext context) => _fg(
+    context,
+    light: const Color(0xFF16A34A),
+    dark: const Color(0xFF9BD9B0),
+  );
+}
+
+/// 节点列表的地区色块：明暗各一套。
+abstract final class DashboardRegionColors {
+  static (Color, Color) rose(ColorScheme scheme) => _of(
+    scheme,
+    lightFg: const Color(0xFFBE123C),
+    lightBg: const Color(0xFFFFE4E8),
+    darkFg: const Color(0xFFFDA4AF),
+    darkBg: const Color(0xFF3B1220),
+  );
+
+  static (Color, Color) pink(ColorScheme scheme) => _of(
+    scheme,
+    lightFg: const Color(0xFFBE185D),
+    lightBg: const Color(0xFFFDE8EF),
+    darkFg: const Color(0xFFF9A8D4),
+    darkBg: const Color(0xFF3A1123),
+  );
+
+  static (Color, Color) sky(ColorScheme scheme) => _of(
+    scheme,
+    lightFg: const Color(0xFF0369A1),
+    lightBg: const Color(0xFFE0F2FE),
+    darkFg: const Color(0xFF7DD3FC),
+    darkBg: const Color(0xFF0C2A3D),
+  );
+
+  static (Color, Color) indigo(ColorScheme scheme) => _of(
+    scheme,
+    lightFg: const Color(0xFF4338CA),
+    lightBg: const Color(0xFFE0E7FF),
+    darkFg: const Color(0xFFA5B4FC),
+    darkBg: const Color(0xFF1E2258),
+  );
+
+  static (Color, Color) purple(ColorScheme scheme) => _of(
+    scheme,
+    lightFg: const Color(0xFF6D28D9),
+    lightBg: const Color(0xFFEDE9FE),
+    darkFg: const Color(0xFFC4B5FD),
+    darkBg: const Color(0xFF2A1E52),
+  );
+
+  static (Color foreground, Color background) _of(
+    ColorScheme scheme, {
+    required Color lightFg,
+    required Color lightBg,
+    required Color darkFg,
+    required Color darkBg,
+  }) => switch (scheme.brightness) {
+    Brightness.light => (lightFg, lightBg),
+    Brightness.dark => (darkFg, darkBg),
+  };
+}
+
 /// Values are the design's CSS shadows. A CSS blur is twice its sigma while
 /// Flutter turns a blur radius r into a sigma of 0.577 r + 0.5, so each one
 /// goes through [_blur] or it renders a third heavier.
