@@ -213,16 +213,19 @@ class Bootstrap {
 
   Future<void> _handleFailedPreference() async {
     if (await preferences.isInit) return;
-    final res = await dialogs.showMessage(
+    await dialogs.showMessage(
       title: currentAppLocalizations.tip,
       message: TextSpan(text: currentAppLocalizations.cacheCorrupt),
     );
-    if (res == true) {
-      final file = File(await appPath.sharedPreferencesPath);
-      await file.safeDelete();
+    // 损坏的偏好文件无法恢复，无论用户选择与否都只能清理后以默认设置
+    // 继续启动；取消不再退出应用，避免“弹窗-退出”死循环。清理放在启动
+    // 最早期，后续写回的都是默认设置，不会覆盖用户刚选择保留的内容。
+    final file = File(await appPath.sharedPreferencesPath);
+    await file.safeDelete();
+    if (!(await preferences.recover())) {
+      // 极端情况（磁盘异常等）下清理后仍不可用，只能退出。
+      await _container.read(systemActionProvider.notifier).handleExit(false);
     }
-    // Saving here would rewrite the preferences file the user just chose to delete.
-    await _container.read(systemActionProvider.notifier).handleExit(false);
   }
 }
 

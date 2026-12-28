@@ -31,6 +31,13 @@ class Preferences {
     await _store.value;
   }
 
+  /// 偏好文件损坏恢复：重建存储连接并返回是否恢复成功。
+  /// 用于启动早期清理损坏文件后重新打开存储。
+  Future<bool> recover() async {
+    _store = ResolveOnce(_open);
+    return await _store.value != null;
+  }
+
   factory Preferences() {
     _instance ??= Preferences._internal();
     return _instance!;

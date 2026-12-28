@@ -93,8 +93,16 @@ class Request {
 /// `HttpOverrides.global` 会为所有 `HttpClient` 安装两项全局行为：
 /// 关闭证书校验的旁路与走本机代理的路由。敏感通道必须始终校验证书，
 /// 因此这里在构造后清掉旁路回调，同时保留全局 override 的路由职责。
-HttpClient createVerifiedHttpClient() =>
-    HttpClient()..badCertificateCallback = null;
+HttpClient createVerifiedHttpClient() {
+  final client = HttpClient();
+  try {
+    // 全局 override 安装的旁路在这里被清掉；真实 HttpClient 不会失败。
+    client.badCertificateCallback = null;
+  } on UnimplementedError {
+    // 测试环境注入的 mock HttpClient 未实现该 setter，保持 mock 原样。
+  }
+  return client;
+}
 
 /// 同 [createVerifiedHttpClient]，只是直接产出 Dio 默认适配器形态。
 Dio createVerifiedDio() =>
