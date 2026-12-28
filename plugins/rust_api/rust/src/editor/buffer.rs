@@ -227,4 +227,58 @@ mod tests {
         buffer.remove(3, 1);
         assert_eq!(buffer.text(), "ab");
     }
+
+    #[test]
+    fn edits_with_astral_chars_are_clamped_without_panicking() {
+        // 😀 是 4 字节 UTF-8、2 个 UTF-16 单元，但 Ropey 里只算 1 个 char。
+        let buffer = Buffer::new("a😀b");
+        assert_eq!(buffer.len_chars(), 3);
+        buffer.insert(3, "😀😀");
+        buffer.insert(100, "x");
+        buffer.remove(2, 100);
+        buffer.remove(100, 200);
+        assert_eq!(buffer.text(), "a😀");
+    }
+
+    #[test]
+    fn slice_edges_are_clamped_without_panicking() {
+        let buffer = Buffer::new("a😀b");
+        assert_eq!(buffer.slice(0, 100), "a😀b");
+        assert_eq!(buffer.slice(100, 0), "");
+        assert_eq!(buffer.slice(100, 200), "");
+        assert_eq!(buffer.slice(2, 1), "");
+        assert_eq!(buffer.slice(1, 2), "😀");
+    }
+
+    #[test]
+    fn same_text_with_a_splice_longer_than_the_original_returns_false() {
+        let original = Buffer::new("ab");
+        let buffer = Buffer::new("ab");
+        // splice 会把 inserted_end 推到 original 边界之外。
+        assert!(!buffer.same_text(&original, 2, 0, "cdefg"));
+        assert!(!buffer.same_text(&original, 0, 2, "cdefg"));
+        // 正确的 emoji 反向 splice：buffer "a😀b" 去掉 😀 回到 "ab"。
+        let spliced = Buffer::new("a😀b");
+        assert!(spliced.same_text(&original, 1, 1, ""));
+    }
+
+    #[test]
+    fn same_text_with_out_of_bounds_start_is_clamped() {
+        let original = Buffer::new("a😀b");
+        let buffer = Buffer::new("a😀b");
+        assert!(buffer.same_text(&original, 100, 0, ""));
+        assert!(!buffer.same_text(&original, 100, 0, "x"));
+    }
+
+    #[test]
+    fn line_helpers_are_clamped_without_panicking() {
+        let buffer = Buffer::new("a😀\nb\n");
+        // clamp 到 len_chars 后落在末尾空行上。
+        assert_eq!(buffer.char_to_line(100), 2);
+        assert_eq!(buffer.line_to_char(100), 5);
+        assert_eq!(buffer.line(100), "");
+        assert_eq!(buffer.lines(0, 100).len(), 3);
+        assert_eq!(buffer.lines(100, 0).len(), 0);
+        assert_eq!(buffer.len_lines(), 3);
+    }
 }

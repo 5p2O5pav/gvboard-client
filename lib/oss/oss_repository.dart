@@ -347,14 +347,25 @@ class OssRepository {
   Future<void> _saveCache(List<OssConfig> configs) async {
     final preferences = await SharedPreferences.getInstance();
     final now = DateTime.now().millisecondsSinceEpoch;
+    final kept = <String>{};
     for (final config in configs.where(
       (config) => config.apis.isNotEmpty && !config.isBundledFallback,
     )) {
+      kept.add(config.ossId);
       await preferences.setString(
         'gvboard.oss.config.${config.ossId}',
         encode(config),
       );
       await preferences.setInt('gvboard.oss.cached_at.${config.ossId}', now);
+    }
+    // 远程配置列表是全集，缓存语义是“替换”：清除已下线的旧配置，
+    // 避免它们在下次冷启动被复活并参与 failover。
+    for (final key in preferences.getKeys().toList()) {
+      if (!key.startsWith('gvboard.oss.config.')) continue;
+      final ossId = key.substring('gvboard.oss.config.'.length);
+      if (ossId.isEmpty || kept.contains(ossId)) continue;
+      await preferences.remove(key);
+      await preferences.remove('gvboard.oss.cached_at.$ossId');
     }
   }
 

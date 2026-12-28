@@ -480,7 +480,7 @@ class GvboardApi {
                   method: method,
                   responseType: ResponseType.json,
                   headers: {
-                    if (authenticated && token != null)
+                    if (authenticated && token != null && token!.isNotEmpty)
                       'Authorization': 'Bearer $token',
                   },
                   validateStatus: (status) => status != null,
@@ -525,7 +525,10 @@ class GvboardApi {
             return envelope['data'] as T;
           }
           if (envelope['data'] == null) {
-            return null as T;
+            // 可空 T 在上面的 `is T` 分支已经返回，走到这里说明 T 非空，
+            // `null as T` 会抛出无法被 catch(Error) 捕获的 TypeError 并
+            // 穿透重试/failover，因此按缺少 data 字段处理。
+            throw const GvboardApiException('$appName 响应缺少 data 字段');
           }
           throw const GvboardApiException('$appName 响应缺少 data 字段');
         } on DioException catch (error) {

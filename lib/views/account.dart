@@ -201,10 +201,12 @@ class AccountView extends ConsumerWidget {
           ],
         ),
       ),
-    );
-    oldPassword.dispose();
-    newPassword.dispose();
-    confirmPassword.dispose();
+    ).whenComplete(() {
+      // showFormSheet 异常中断时也必须释放控制器，避免明文密码滞留内存。
+      oldPassword.dispose();
+      newPassword.dispose();
+      confirmPassword.dispose();
+    });
   }
 
   static Future<void> _logout(WidgetRef ref) async {
