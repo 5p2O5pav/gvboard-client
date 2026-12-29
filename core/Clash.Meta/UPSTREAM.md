@@ -1,0 +1,43 @@
+# GVBoard 内核来源与维护说明
+
+本目录（`core/Clash.Meta`）是 GVBoard 直接维护的 mihomo / Clash.Meta 内核源码分支，构建时由
+`core/go.mod` 通过 `replace github.com/metacubex/mihomo => ./Clash.Meta` 作为本地库导入。
+
+## 基线来源
+
+- 上游项目：mihomo（Clash.Meta），遵循 GPL-3.0，许可证见本目录 `LICENSE`。
+- 引入来源：`https://github.com/chen08209/Clash.Meta.git`，`FlClash` 分支。
+- 最后一个 Git submodule 提交：`daa648ef62fe4c8d137189c8b4d8e91f3e82308b`。
+- 引入方式：自 `de37c38` 起直接随主仓库附带源码，不再使用 Git submodule。
+
+## 当前维护约定
+
+- 后续内核修改直接提交到本目录，不再依赖上游仓库更新。
+- 为兼容 `core/` 中的大量 import、Dart 字段校验测试和资源路径，保留目录名
+  `core/Clash.Meta` 及 Go module path `github.com/metacubex/mihomo`。
+  `build_config.yaml` 的 `core_dir: core`、`core_name: GVBoardCore` 与
+  `plugins/setup/setup_hooks` 的构建流程保持不变。
+- 内核版本由根目录 `build_config.yaml` 的 `core_version` 统一设置（目前为
+  `gvboard-1.0.0`），构建时通过 `-X` 写入 `constant.Version`；Android 构建读取同一字段。
+- 本目录中的上游 `.github`、`Dockerfile`、`Makefile`、上游 README 等内容仅作参考保留，
+  GVBoard 构建不使用它们。保留 `LICENSE` 和源文件中的版权声明；对外分发时按 GPL-3.0
+  履行相应源码与许可提供义务。
+- 第三方 Go 依赖仍由 `go.mod` / `go.sum` 通过 `GOPROXY` 获取，不随仓库 vendoring。
+  如需离线构建，另行使用 `go mod vendor` 或本地模块缓存方案，不影响内核源码归属。
+
+## 维护检查
+
+修改内核后建议至少执行：
+
+```bash
+cd core
+go test ./...
+```
+
+并执行对应平台的客户端构建（Windows / Linux / Android）以及会读取
+`core/Clash.Meta` 源码的 Dart 回归测试，例如 `test/providers/custom_state_test.dart`、
+`test/models/tun_test.dart`、`test/models/dns_override_test.dart`。
+
+## 本地修改记录
+
+2026-12-30：随主仓库接管内核源码维护；建立本说明。后续重要内核修改请在此处简要记录日期与内容。

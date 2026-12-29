@@ -7,6 +7,7 @@
 ## 目录
 
 - [Fork 后的准备工作](#fork-后的准备工作)
+- [内核维护说明](#内核维护说明)
 - [GitHub Actions 打包](#github-actions-打包)
 - [GitHub Secrets](#github-secrets)
 - [品牌和版本配置](#品牌和版本配置)
@@ -27,6 +28,14 @@ cd gvboard-client
 ```
 
 不需要递归拉取子模块，也不需要额外配置 GitHub Token 来读取内核仓库。
+
+### 内核维护说明
+
+`core/Clash.Meta` 是 GVBoard 直接维护的内核源码分支，后续内核改动直接提交到该目录，不再依赖外部内核仓库或 Git submodule。为兼容 `core/` 的 import、Dart 字段校验测试和资源路径，保留目录名 `core/Clash.Meta` 与 Go module path `github.com/metacubex/mihomo`，由 `core/go.mod` 的 `replace` 指向本地源码。
+
+内核版本使用 GVBoard 自己的版本号，配置在根目录 `build_config.yaml` 的 `core_version`（当前为 `gvboard-1.0.0`），构建时会写入 `constant.Version`，Android 构建读取同一字段。来源基线、许可证信息和维护约定见 [`core/Clash.Meta/UPSTREAM.md`](core/Clash.Meta/UPSTREAM.md)；请保留 GPL-3.0 许可证及源文件中的版权声明。
+
+修改内核后至少运行 `cd core && go test ./...`、对应平台构建，以及会扫描 `core/Clash.Meta` 源码的 Dart 测试（如 `test/providers/custom_state_test.dart`、`test/models/tun_test.dart`、`test/models/dns_override_test.dart`）。第三方 Go 依赖仍通过 `GOPROXY` 获取，不随仓库离线打包。
 
 ### 2. 确认 Actions 权限
 

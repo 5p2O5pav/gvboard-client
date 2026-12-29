@@ -1,3 +1,7 @@
+> 维护说明：本目录随 GVBoard 仓库直接维护，是 GVBoard 使用的内核源码分支；目录名和 Go
+> module path 为兼容现有代码而保留。来源、基线版本和维护约定见 [UPSTREAM.md](UPSTREAM.md)。
+> 以下为上游 mihomo README，保留作协议和配置参考。
+
 <h1 align="center">
   <img src="Meta.png" alt="Meta Kennel" width="200">
   <br>Meta Kernel<br>
