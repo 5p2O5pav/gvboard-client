@@ -109,7 +109,6 @@ Windows 会生成：
 | `STORE_PASSWORD` | keystore 密码 |
 | `KEY_PASSWORD` | alias 对应的 key 密码 |
 
-Windows 不使用 Android keystore。签名文件只应保存在 GitHub Secrets 中，不要上传 `android/app/keystore.jks` 或 `android/local.properties`。
 
 PowerShell 将 keystore 转成 Base64 的示例：
 
