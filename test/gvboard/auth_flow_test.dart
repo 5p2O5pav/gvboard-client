@@ -97,6 +97,17 @@ class _AuthAccountController extends AccountController {
   }
 
   @override
+  Future<void> register(
+    String email,
+    String password, {
+    String inviteCode = '',
+    String emailCode = '',
+    AuthActivityCallback? onActivity,
+  }) async {
+    calls.add('register:$email:$password');
+  }
+
+  @override
   Future<void> sendEmailCode(
     String email,
     String scene, {
@@ -324,8 +335,12 @@ void main() {
 
     expect(find.text('GVBoard'), findsOneWidget);
     expect(
-      find.text('Please enter your full account to sign in'),
-      findsNWidgets(2),
+      find.text('Please enter your full email address in the current state'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Configuration incomplete — you can still try to continue'),
+      findsOneWidget,
     );
 
     await tester.tap(find.byTooltip('Refresh connection'));
@@ -337,8 +352,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Reconnecting…'), findsNothing);
     expect(
-      find.text('Please enter your full account to sign in'),
-      findsNWidgets(2),
+      find.text('Please enter your full email address in the current state'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Configuration incomplete — you can still try to continue'),
+      findsOneWidget,
     );
   });
 
@@ -522,6 +541,77 @@ void main() {
     expect(account.calls, ['login:user@example.com:password123']);
     expect(find.text('Sign in successful'), findsOneWidget);
   });
+
+  testWidgets('register remains available when site settings fail', (
+    tester,
+  ) async {
+    final account = _AuthAccountController();
+    await _pumpAuth(
+      tester,
+      account,
+      state: AccountState(
+        status: AccountStatus.unauthenticated,
+        oss: _testConfig(),
+      ),
+      settingsLoader: (_, _) async =>
+          throw const GvboardApiException('offline'),
+    );
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('auth-mode-register')),
+    );
+    await tester.tap(find.byKey(const ValueKey('auth-mode-register')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).at(0), 'user@example.com');
+    await tester.enterText(find.byType(TextField).at(1), 'password123');
+    final registerButton = find.widgetWithText(FilledButton, 'Register');
+    expect(tester.widget<FilledButton>(registerButton).onPressed, isNotNull);
+    await tester.ensureVisible(registerButton);
+    await tester.tap(registerButton);
+    await tester.pumpAndSettle();
+
+    expect(account.calls, ['register:user@example.com:password123']);
+  });
+
+  testWidgets('register remains clickable when registration is closed', (
+    tester,
+  ) async {
+    final account = _AuthAccountController();
+    await _pumpAuth(
+      tester,
+      account,
+      state: AccountState(
+        status: AccountStatus.unauthenticated,
+        oss: _testConfig(),
+      ),
+      settingsLoader: (_, _) async => (
+        suffixes: const ['example.com'],
+        emailCode: false,
+        inviteRequired: false,
+        closed: true,
+        captchaKey: '',
+      ),
+    );
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('auth-mode-register')),
+    );
+    await tester.tap(find.byKey(const ValueKey('auth-mode-register')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Registration is closed'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(0), 'user@example.com');
+    await tester.enterText(find.byType(TextField).at(1), 'password123');
+    final registerButton = find.widgetWithText(FilledButton, 'Register');
+    expect(tester.widget<FilledButton>(registerButton).onPressed, isNotNull);
+    await tester.ensureVisible(registerButton);
+    await tester.tap(registerButton);
+    await tester.pumpAndSettle();
+
+    expect(account.calls, ['register:user@example.com:password123']);
+  });
+
   testWidgets(
     'manual refresh loads site settings with refreshed remote config',
     (tester) async {

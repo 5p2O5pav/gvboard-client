@@ -418,6 +418,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     final controller = ref.read(accountProvider);
     controller.clearError();
     controller.authLog.clear();
@@ -533,8 +534,8 @@ class _AuthPageState extends ConsumerState<AuthPage> {
       return (
         title: brand,
         subtitle: _t(
-          '请手动填写完整账号尝试登录',
-          'Please enter your full account to sign in',
+          '当前状态需要手动填写完整邮箱号',
+          'Please enter your full email address in the current state',
         ),
       );
     }
@@ -568,7 +569,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
               type: MaterialType.transparency,
               child: InkWell(
                 key: const ValueKey('auth-activity-toggle'),
-                borderRadius: BorderRadius.circular(18),
+                customBorder: AppShape.all(18),
                 onTap: toggle,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -585,11 +586,12 @@ class _AuthPageState extends ConsumerState<AuthPage> {
           content = Container(
             key: const ValueKey('auth-activity-details'),
             padding: const EdgeInsets.fromLTRB(12, 10, 6, 4),
-            decoration: BoxDecoration(
+            decoration: ShapeDecoration(
               color: context.raisedSurfaceLevel.colorOf(colors),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: colors.outlineVariant.withValues(alpha: 0.5),
+              shape: AppShape.all(16).copyWith(
+                side: BorderSide(
+                  color: colors.outlineVariant.withValues(alpha: 0.5),
+                ),
               ),
             ),
             child: Column(
@@ -663,10 +665,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
         : _formatActivity(activity);
     final Widget indicator;
     if (busy) {
-      indicator = SizedBox.square(
-        dimension: 14,
-        child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary),
-      );
+      indicator = CommonCircleLoading(size: 14, color: colors.primary);
     } else if (activity.isFailure) {
       indicator = GlyphIcon(AppGlyphs.error, size: 16, color: colors.error);
     } else {
@@ -684,12 +683,13 @@ class _AuthPageState extends ConsumerState<AuthPage> {
         Expanded(
           child: Text(
             text,
-            style: context.listCaptionStyle.copyWith(
-              color: activity.isFailure
-                  ? colors.error
-                  : colors.onSurfaceVariant,
-              fontWeight: FontWeight.w500,
-            ),
+            style: AppTextStyle.footnote
+                .of(context, emphasized: true)
+                .copyWith(
+                  color: activity.isFailure
+                      ? colors.error
+                      : colors.onSurfaceVariant,
+                ),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
@@ -911,9 +911,15 @@ class _AuthPageState extends ConsumerState<AuthPage> {
       case AuthActivityType.siteSuccess:
         return _t('站点设置加载成功', 'Site settings loaded');
       case AuthActivityType.siteSuccessNoSuffix:
-        return _t('请手动填写完整账号尝试登录', 'Please enter your full account to sign in');
+        return _t(
+          '未获取邮箱后缀，请手动填写完整邮箱号',
+          'Email suffix unavailable — please enter your full email address',
+        );
       case AuthActivityType.siteFailed:
-        return _t('请手动填写完整账号尝试登录', 'Please enter your full account to sign in');
+        return _t(
+          '未获取完整配置，但可尝试继续使用',
+          'Configuration incomplete — you can still try to continue',
+        );
       case AuthActivityType.authAttempt:
         final target = _phaseInterfaceLabel(activity.phase);
         return _t(
@@ -1180,7 +1186,6 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     final closed = register && _settings?.closed == true;
     final captchaRequired =
         register && !closed && _settings?.captchaKey.isNotEmpty == true;
-    final canSubmit = !_busy && _addressAvailable(register) && !closed;
     return AutofillGroup(
       child: Column(
         spacing: 14,
@@ -1305,7 +1310,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
             ),
           ElasticButton(
             child: FilledButton(
-              onPressed: canSubmit ? _submit : null,
+              onPressed: _submit,
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(
@@ -1324,8 +1329,6 @@ class _AuthPageState extends ConsumerState<AuthPage> {
       ),
     );
   }
-
-  bool _addressAvailable(bool register) => !register || _settings != null;
 
   void _changeMode(_AuthMode mode, {String? notice}) {
     ref.read(accountProvider).clearError();
