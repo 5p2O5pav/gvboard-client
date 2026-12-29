@@ -1098,7 +1098,7 @@ void main() {
             if (file.path.endsWith('.go') && !file.path.endsWith('_test.go'))
               _goSource(file.path).toLowerCase(),
       ].join('\n');
-      // These fields take their values from modules outside the submodule.
+      // These fields take their values from modules outside the listed dirs.
       const elsewhere = {
         'ss': {ProxyField.cipher},
         'vmess': {ProxyField.cipher},

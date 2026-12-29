@@ -1,6 +1,6 @@
 # GVBoard Client
 
-这是一个基于 Flutter 和 mihomo（Clash.Meta）核心的客户端项目。本仓库已经包含 GVBoard 专属客户端、远程 OSS 配置、Android/Windows GitHub Actions 打包流程、Linux 构建支持以及 `core/Clash.Meta` Git submodule。
+这是一个基于 Flutter 和 mihomo（Clash.Meta）核心的客户端项目。本仓库已经包含 GVBoard 专属客户端、远程 OSS 配置、Android/Windows GitHub Actions 打包流程、Linux 构建支持以及随仓库附带的 `core/Clash.Meta` 内核源码。
 
 本文面向 Fork 本项目后自行制作客户端的用户，说明从配置、OSS 加密到 GitHub Actions 打包的完整流程。品牌、包名、版本、官网/客服/OSS 地址和图标都集中在 `branding.yaml` 与 `branding/` 两个入口中。
 
@@ -17,22 +17,16 @@
 
 ## Fork 后的准备工作
 
-### 1. 确认 submodule 可访问
+### 1. 确认内核源码已包含
 
-本项目依赖 `core/Clash.Meta`。仓库根目录的 `.gitmodules` 中记录了它的地址和 `FlClash` 分支。克隆时必须递归拉取 submodule：
+本项目直接包含 `core/Clash.Meta` 内核源码，不再使用 Git submodule。直接克隆仓库即可：
 
 ```bash
-git clone --recursive https://github.com/<你的用户名>/gvboard-client.git
+git clone https://github.com/<你的用户名>/gvboard-client.git
 cd gvboard-client
 ```
 
-如果已经普通克隆过仓库，再执行：
-
-```bash
-git submodule update --init --recursive
-```
-
-如果你修改了 `.gitmodules`，或者使用了私有的 Clash.Meta Fork，必须确保 GitHub Actions 使用的 Token 也有权限读取该 submodule。公开 submodule 不需要额外授权。
+不需要递归拉取子模块，也不需要额外配置 GitHub Token 来读取内核仓库。
 
 ### 2. 确认 Actions 权限
 
@@ -328,7 +322,6 @@ GitHub Actions 和本地 `dart run tool/build.dart ...` 都会在打包前自动
 
 ```bash
 flutter pub get
-git submodule update --init --recursive
 ```
 
 本地打包统一使用下面的命令（会先自动读取 `branding.yaml` 和 `branding/` 生成 `build/branding/`，再调用对应平台的 Flutter 构建）：

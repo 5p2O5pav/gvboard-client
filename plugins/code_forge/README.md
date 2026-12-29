@@ -2,8 +2,8 @@
 
 The code editor behind GVBoard's profile, script and config editors
 (`lib/pages/editor.dart`). It is derived from
-[code_forge](https://github.com/heckmon/code_forge) 10.14.0 by Athul A S, through
-the `chen08209/code_forge` fork, and keeps upstream's MIT license (see `LICENSE`).
+[code_forge](https://github.com/heckmon/code_forge) 10.14.0 by Athul A S and
+keeps upstream's MIT license (see `LICENSE`).
 GVBoard is its only user, so it is trimmed to what GVBoard uses rather than kept
 in step with upstream.
 
