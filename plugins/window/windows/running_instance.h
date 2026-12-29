@@ -8,7 +8,7 @@ namespace window {
 UINT GetActivateMessage();
 
 // Lets a lower-integrity relaunch reach an elevated |root| with
-// GetActivateMessage() and app_links' WM_COPYDATA; UIPI drops both otherwise.
+// GetActivateMessage(); UIPI drops it otherwise.
 void AllowRelaunchMessagesThroughUipi(HWND root);
 
 HWND FindRunningWindow();

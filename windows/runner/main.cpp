@@ -2,7 +2,6 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
-#include <app_links/app_links_plugin_c_api.h>
 #include <proxy/proxy_plugin_c_api.h>
 #include <window/window_plugin_c_api.h>
 
@@ -26,7 +25,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   if (HWND running = WindowPluginFindRunningWindow()) {
-    SendAppLink(running);
     WindowPluginActivateWindow(running);
     return EXIT_SUCCESS;
   }
