@@ -162,29 +162,6 @@ DelayState computeProxyDelayState({
   return DelayState(delay: delay ?? 0, group: state.group);
 }
 
-/// Node types whose transport is TCP-based and can be measured by dialing the
-/// configured server port directly. Unknown or UDP-based types fall back to the
-/// regular URL test, so newly added mihomo protocols keep working without a
-/// core change.
-const _directTcpDelayProxyTypes = {
-  'ss',
-  'shadowsocks',
-  'ssr',
-  'shadowsocksr',
-  'vmess',
-  'vless',
-  'trojan',
-  'socks',
-  'socks5',
-  'http',
-  'snell',
-  'ssh',
-  'anytls',
-};
-
-bool usesDirectTcpDelay(String proxyType) =>
-    _directTcpDelayProxyTypes.contains(proxyType.trim().toLowerCase());
-
 const _udpDelayDisplayFactor = 0.7;
 
 /// UDP-based nodes always go through the URL test; their successful result is

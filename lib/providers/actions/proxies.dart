@@ -387,11 +387,11 @@ class ProxiesAction extends _$ProxiesAction {
     final selectedMap = ref.read(
       currentProfileProvider.select((state) => state?.selectedMap ?? {}),
     );
-    final proxyTypes = <String, String>{
+    final tcpHandshake = <String, bool>{
       for (final group in groups)
-        for (final proxy in group.all) proxy.name: proxy.type,
+        for (final proxy in group.all) proxy.name: proxy.tcpHandshake,
       for (final batch in batches)
-        for (final proxy in batch.proxies) proxy.name: proxy.type,
+        for (final proxy in batch.proxies) proxy.name: proxy.tcpHandshake,
     };
     final seen = <String>{};
     final targets = <_DelayTestTarget>[];
@@ -413,9 +413,9 @@ class ProxiesAction extends _$ProxiesAction {
         }
         final directTcp =
             adaptivePolicy &&
-            usesDirectTcpDelay(
-              proxyTypes[state.proxyName] ?? proxyTypes[proxy.name] ?? '',
-            );
+            (tcpHandshake[state.proxyName] ??
+                tcpHandshake[proxy.name] ??
+                false);
         targets.add(
           _DelayTestTarget(
             proxyName: state.proxyName,

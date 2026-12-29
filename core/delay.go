@@ -126,15 +126,13 @@ func handleTestTcpDelay(params *TestTcpDelayParams) *Delay {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	start := time.Now()
-	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	handshake, err := dialer.TCPHandshake(ctx, addr)
 	if err != nil {
 		result.Value = delayValue(0, ctx.Err() != nil)
 		return result
 	}
-	_ = conn.Close()
 
-	elapsed := time.Since(start).Milliseconds()
+	elapsed := handshake.Milliseconds()
 	if elapsed < 1 {
 		elapsed = 1
 	}

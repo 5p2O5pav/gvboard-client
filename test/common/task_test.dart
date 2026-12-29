@@ -51,7 +51,7 @@ void main() {
       },
       'Direct': {'name': 'Direct', 'type': 'Direct'},
       'Zulu': {'name': 'Zulu', 'type': 'Direct'},
-      'Beta': {'name': 'Beta', 'type': 'Direct'},
+      'Beta': {'name': 'Beta', 'type': 'Direct', 'tcp-handshake': true},
     };
     final groups = await toGroupsTask(
       ComputeGroupsState(
@@ -69,6 +69,8 @@ void main() {
     expect(groups, hasLength(1));
     expect(groups.single.name, 'Selector');
     expect(groups.single.all.map((proxy) => proxy.name), ['Beta', 'Zulu']);
+    expect(groups.single.all.first.tcpHandshake, isTrue);
+    expect(groups.single.all.last.tcpHandshake, isFalse);
   });
 
   test(

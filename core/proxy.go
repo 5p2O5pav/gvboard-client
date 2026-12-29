@@ -106,6 +106,7 @@ func proxyView(proxy constant.Proxy) any {
 		Name:         proxy.Name(),
 		Type:         proxy.Type().String(),
 		ProviderName: proxy.ProxyInfo().ProviderName,
+		TCPHandshake: adapter.SupportsTCPHandshake(proxy),
 	}
 	if !isProxyGroupType(proxy.Type()) {
 		return node

@@ -770,8 +770,8 @@ void main() {
   });
 
   group('delayTestGroupProxies', () {
-    test('TCP nodes use the direct TCP handshake test', () async {
-      const node = Proxy(name: 'HK-01', type: 'ss');
+    test('TCP-capable nodes use the direct TCP handshake test', () async {
+      const node = Proxy(name: 'HK-01', type: 'ss', tcpHandshake: true);
       when(() => core.asyncTestTcpDelay('HK-01', any())).thenAnswer(
         (_) async => const Delay(name: 'HK-01', url: '', value: 250),
       );
@@ -789,6 +789,27 @@ void main() {
       expect(container.read(delayDataSourceProvider)[_testUrl]?['HK-01'], 250);
       verify(() => core.asyncTestTcpDelay('HK-01', any())).called(1);
       verifyNever(() => core.asyncTestDelay(any(), any(), any()));
+    });
+
+    test('uses the capability flag instead of the proxy type name', () async {
+      const node = Proxy(name: 'VM-01', type: 'Vmess', tcpHandshake: false);
+      when(() => core.asyncTestDelay(_testUrl, 'VM-01', any())).thenAnswer(
+        (_) async => const Delay(name: 'VM-01', url: _testUrl, value: 200),
+      );
+      final container = _delayContainer(buildContainer);
+      container
+          .read(groupsProvider.notifier)
+          .update(
+            (_) => [
+              _group('Proxy', const [node]),
+            ],
+          );
+
+      await actionOf(container).delayTestGroupProxies('Proxy', const [node]);
+
+      expect(container.read(delayDataSourceProvider)[_testUrl]?['VM-01'], 140);
+      verify(() => core.asyncTestDelay(_testUrl, 'VM-01', any())).called(1);
+      verifyNever(() => core.asyncTestTcpDelay(any(), any()));
     });
 
     test('UDP nodes fall back to URL test and show 30% lower delay', () async {
@@ -846,9 +867,9 @@ void main() {
           return Delay(name: name, url: '', value: 50);
         });
         const nodes = [
-          Proxy(name: 'HK-01', type: 'ss'),
-          Proxy(name: 'HK-02', type: 'ss'),
-          Proxy(name: 'HK-03', type: 'ss'),
+          Proxy(name: 'HK-01', type: 'ss', tcpHandshake: true),
+          Proxy(name: 'HK-02', type: 'ss', tcpHandshake: true),
+          Proxy(name: 'HK-03', type: 'ss', tcpHandshake: true),
         ];
         final container = _delayContainer(buildContainer);
         container
@@ -893,7 +914,7 @@ void main() {
         hidden: false,
         all: [
           Proxy(name: '剩余流量：1GB', type: 'Vmess'),
-          Proxy(name: 'HK-01', type: 'ss'),
+          Proxy(name: 'HK-01', type: 'ss', tcpHandshake: true),
           Proxy(name: 'JP-01', type: 'hysteria2'),
           Proxy(name: '套餐到期：2027-01-01', type: 'Vmess'),
         ],

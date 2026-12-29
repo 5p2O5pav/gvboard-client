@@ -264,6 +264,7 @@ type nodeView struct {
 	Name         string `json:"name"`
 	Type         string `json:"type"`
 	ProviderName string `json:"provider-name,omitempty"`
+	TCPHandshake bool   `json:"tcp-handshake"`
 }
 
 type GeoUpdateStatus struct {

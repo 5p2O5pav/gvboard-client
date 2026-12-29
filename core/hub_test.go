@@ -1064,8 +1064,15 @@ func TestProxyViewKeepsWhatTheHostReads(t *testing.T) {
 	}
 
 	node := encode(namedProxy("node-a"))
-	if want := map[string]any{"name": "node-a", "type": "Direct"}; fmt.Sprint(node) != fmt.Sprint(want) {
+	if want := map[string]any{"name": "node-a", "type": "Direct", "tcp-handshake": false}; fmt.Sprint(node) != fmt.Sprint(want) {
 		t.Errorf("node view = %v, want %v", node, want)
+	}
+	socks, err := outbound.NewSocks5(outbound.Socks5Option{Name: "node-tcp", Server: "127.0.0.1", Port: 1080})
+	if err != nil {
+		t.Fatalf("NewSocks5: %v", err)
+	}
+	if tcpNode := encode(adapter.NewProxy(socks)); tcpNode["tcp-handshake"] != true {
+		t.Errorf("tcp node view = %v, want tcp-handshake true", tcpNode)
 	}
 	fromProvider := encode(adapter.NewProxy(outbound.NewDirectWithOption(outbound.DirectOption{
 		BasicOption: outbound.BasicOption{ProviderName: "subscription"},

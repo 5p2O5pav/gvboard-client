@@ -465,15 +465,6 @@ void main() {
   });
 
   group('delay display policy', () {
-    test('classifies direct TCP and UDP fallback node types', () {
-      expect(usesDirectTcpDelay('ss'), isTrue);
-      expect(usesDirectTcpDelay('Shadowsocks'), isTrue);
-      expect(usesDirectTcpDelay('Trojan'), isTrue);
-      expect(usesDirectTcpDelay('hysteria2'), isFalse);
-      expect(usesDirectTcpDelay('TUIC'), isFalse);
-      expect(usesDirectTcpDelay('future-udp-protocol'), isFalse);
-    });
-
     test('discounts successful UDP URL delays by 30 percent', () {
       expect(udpAdjustedDelay(200), 140);
       expect(udpAdjustedDelay(1), 1);
