@@ -408,20 +408,27 @@ std::optional<LRESULT> WindowController::HandleWindowMessage(
   } else if (message == WM_SIZE) {
     if (!is_fullscreen_) {
       if (wparam == SIZE_MAXIMIZED) {
-        emit_event_("maximize");
+        if (last_state_ != WindowState::kMaximized) {
+          emit_event_("maximize");
+        }
         last_state_ = WindowState::kMaximized;
       } else if (wparam == SIZE_MINIMIZED) {
         emit_event_("minimize");
         last_state_ = WindowState::kMinimized;
         return 0;
       } else if (wparam == SIZE_RESTORED) {
-        if (last_state_ == WindowState::kMaximized) {
+        // A window minimized while maximized comes back maximized with
+        // SIZE_RESTORED; track the real zoom state so the later unmaximize
+        // still emits its event and lets Dart update the caption.
+        const bool zoomed = ::IsZoomed(hwnd) != FALSE;
+        if (last_state_ == WindowState::kMaximized && !zoomed) {
           emit_event_("unmaximize");
-          last_state_ = WindowState::kNormal;
         } else if (last_state_ == WindowState::kMinimized) {
           emit_event_("restore");
-          last_state_ = WindowState::kNormal;
+        } else if (zoomed && last_state_ != WindowState::kMaximized) {
+          emit_event_("maximize");
         }
+        last_state_ = zoomed ? WindowState::kMaximized : WindowState::kNormal;
       }
     }
     if (view_ == nullptr) {

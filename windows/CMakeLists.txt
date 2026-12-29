@@ -4,6 +4,10 @@ project(GVBoard LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
+# Flutter's tooling reads the first literal set(BINARY_NAME "...") below to
+# locate the built executable for `flutter run`; tool/apply_branding.dart keeps
+# this line in sync with branding.yaml.
+set(BINARY_NAME "GVBoard")
 set(BRANDING_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/../build/branding/branding.cmake")
 if(EXISTS "${BRANDING_CONFIG}")
   include("${BRANDING_CONFIG}")

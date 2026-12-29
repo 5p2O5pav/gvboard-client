@@ -212,12 +212,14 @@ void main() {
       );
       expect(config['hosts']['router.local'], ['192.168.1.1', '192.168.1.2']);
       expect(config['sniffer']['sniff']['HTTP']['ports'], ['80', '443']);
+      String normalizedPath(Object? value) =>
+          (value as String).replaceAll('\\', '/');
       expect(
-        config['proxy-providers']['remote']['path'],
+        normalizedPath(config['proxy-providers']['remote']['path']),
         startsWith('/profiles/providers/7/proxies/'),
       );
       expect(
-        config['rule-providers']['remote']['path'],
+        normalizedPath(config['rule-providers']['remote']['path']),
         startsWith('/profiles/providers/7/rules/'),
       );
       expect(config['rules'], [

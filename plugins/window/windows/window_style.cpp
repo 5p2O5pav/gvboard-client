@@ -23,6 +23,21 @@ namespace {
 
 constexpr int kSystemBackdropBuild = 22621;
 
+constexpr wchar_t kPersonalizeRegistryKey[] =
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+constexpr wchar_t kAppsUseLightThemeValue[] = L"AppsUseLightTheme";
+
+std::optional<bool> SystemUsesDarkMode() {
+  DWORD value = 0;
+  DWORD size = sizeof(value);
+  if (::RegGetValueW(HKEY_CURRENT_USER, kPersonalizeRegistryKey,
+                     kAppsUseLightThemeValue, RRF_RT_REG_DWORD, nullptr, &value,
+                     &size) != ERROR_SUCCESS) {
+    return std::nullopt;
+  }
+  return value == 0;
+}
+
 enum WindowCornerPreference {
   kDwmwcpDoNotRound = 1,
   kDwmwcpRound = 2,
@@ -227,13 +242,18 @@ void WindowStyle::Apply(HWND hwnd) const {
   }
 
   // The system backdrops pick their light or dark material from this
-  // attribute, which also colors the frame border.
-  if (dark_mode.has_value() && WindowsBuildNumber() >= 17763) {
-    const BOOL dark = *dark_mode ? TRUE : FALSE;
+  // attribute, which also colors the frame border. A missing brightness means
+  // follow the system; read it on every apply so theme changes reach the
+  // window without the caller having to pass a resolved brightness.
+  const std::optional<bool> dark = dark_mode.has_value()
+                                       ? dark_mode
+                                       : SystemUsesDarkMode();
+  if (dark.has_value() && WindowsBuildNumber() >= 17763) {
+    const BOOL use_dark = *dark ? TRUE : FALSE;
     const DWORD attribute = WindowsBuildNumber() >= 18985
                                 ? DWMWA_USE_IMMERSIVE_DARK_MODE
                                 : DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1;
-    ::DwmSetWindowAttribute(hwnd, attribute, &dark, sizeof(dark));
+    ::DwmSetWindowAttribute(hwnd, attribute, &use_dark, sizeof(use_dark));
   }
 
   // WS_SYSMENU also gates WS_MINIMIZEBOX/WS_MAXIMIZEBOX, so clearing it is

@@ -205,6 +205,7 @@ AppliedBranding applyBranding({required String rootDir}) {
 
   final appIcon = decodePng(File(branding.appIconPath).readAsBytesSync());
   final banner = _loadBanner(branding, appIcon);
+  _syncWindowsBinaryName(branding);
   _writeDartDefines(branding, build, appIcon);
   _writeAndroid(branding, appIcon, banner);
   _writeWindows(branding, appIcon);
@@ -215,6 +216,27 @@ AppliedBranding applyBranding({required String rootDir}) {
     build: build,
     dartDefinesPath: branding.dartDefinesPath,
   );
+}
+
+/// Flutter's Windows tooling reads the first literal `set(BINARY_NAME "...")`
+/// in windows/CMakeLists.txt to locate the executable for `flutter run`.
+/// Keep that tool-facing default in sync with branding.yaml; CMake still
+/// overrides BINARY_NAME later from the generated branding.cmake.
+void _syncWindowsBinaryName(BrandingConfig branding) {
+  final file = File(p.join(branding.rootDir, 'windows', 'CMakeLists.txt'));
+  if (!file.existsSync()) return;
+  final source = file.readAsStringSync();
+  final pattern = RegExp(
+    r'^set\(BINARY_NAME "(?!\$)([^"]*)"\)([ \t]*\r?)$',
+    multiLine: true,
+  );
+  final updated = source.replaceFirstMapped(
+    pattern,
+    (match) => 'set(BINARY_NAME "${branding.binaryName}")${match[2]}',
+  );
+  if (updated != source) {
+    file.writeAsStringSync(updated);
+  }
 }
 
 String _requiredText(YamlMap map, String key) {

@@ -50,6 +50,19 @@ std::optional<std::string> GetString(const flutter::EncodableMap* args,
   return value == nullptr ? std::nullopt : std::optional<std::string>(*value);
 }
 
+bool IsSystemThemeChange(UINT message, LPARAM lparam) {
+  if (message == WM_DWMCOLORIZATIONCOLORCHANGED ||
+      message == WM_THEMECHANGED) {
+    return true;
+  }
+  if (message != WM_SETTINGCHANGE) {
+    return false;
+  }
+  const auto* area = reinterpret_cast<const wchar_t*>(lparam);
+  return area != nullptr &&
+         ::lstrcmpiW(area, L"ImmersiveColorSet") == 0;
+}
+
 }  // namespace
 
 void WindowPlugin::RegisterWithRegistrar(
@@ -98,6 +111,14 @@ std::optional<LRESULT> WindowPlugin::HandleWindowProc(HWND hwnd,
   if (!relaunch_messages_allowed_) {
     relaunch_messages_allowed_ = true;
     AllowRelaunchMessagesThroughUipi(::GetAncestor(hwnd, GA_ROOT));
+  }
+  const HWND window = controller_.GetWindow();
+  if (window != nullptr && IsSystemThemeChange(message, lparam)) {
+    style_.Apply(window);
+    // The style record owns the DWM dark-mode attribute; do not let the
+    // runner's own WM_DWMCOLORIZATIONCOLORCHANGED handler overwrite an
+    // explicit brightness with the system one.
+    return 0;
   }
   return controller_.HandleWindowMessage(hwnd, message, wparam, lparam);
 }

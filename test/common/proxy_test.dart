@@ -41,6 +41,17 @@ ProxyState _state({required bool isStart}) {
 }
 
 void main() {
+  test('proxy env command uses shell syntax for each platform', () {
+    expect(
+      proxyEnvCommand(7890, isWindows: true),
+      r'$env:all_proxy="http://127.0.0.1:7890"',
+    );
+    expect(
+      proxyEnvCommand(7890, isWindows: false),
+      'export all_proxy=http://127.0.0.1:7890',
+    );
+  });
+
   test('applies changes in the order they come', () async {
     final proxy = _FakeProxy();
     final queue = SystemProxyQueue(proxy);

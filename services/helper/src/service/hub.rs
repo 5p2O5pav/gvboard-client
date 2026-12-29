@@ -122,7 +122,17 @@ struct ManagedCore {
 impl ManagedCore {
     fn adopt(session_id: String, child: Child) -> Result<Self, Error> {
         #[cfg(windows)]
-        let job = CoreJob::bind(&child)?;
+        let (child, job) = match CoreJob::bind(&child) {
+            Ok(job) => (child, job),
+            Err(error) => {
+                // The child is already running; do not leave an unconfined
+                // Core behind when adoption fails.
+                let mut child = child;
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(error);
+            }
+        };
         Ok(Self {
             session_id,
             child,

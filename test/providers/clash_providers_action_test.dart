@@ -558,6 +558,18 @@ void main() {
     late ClashProvider saved;
     late Future<ClashProvider> updating;
 
+    // Cache cleanup runs unawaited after an edit; wait for the disk write to
+    // settle before asserting, especially on slower Windows file I/O.
+    Future<void> waitForCacheDeleted(String path) async {
+      for (
+        var attempt = 0;
+        attempt < 200 && File(path).existsSync();
+        attempt++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+    }
+
     setUp(() async {
       await ruleSetIn(profileId, 'Remote', id: 30);
       await action().putProvider(remote);
@@ -581,6 +593,7 @@ void main() {
       await download();
 
       expect(await testDatabase.clashProvidersDao.query().get(), isEmpty);
+      await waitForCacheDeleted(await saved.path);
       expect(File(await saved.path).existsSync(), isFalse);
       expect(setup.forced, [true]);
     });
@@ -605,6 +618,7 @@ void main() {
       await download();
 
       expect((await stored(remote.id)).url, moved.url);
+      await waitForCacheDeleted(await saved.path);
       expect(File(await saved.path).existsSync(), isFalse);
     });
   });

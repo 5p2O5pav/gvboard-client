@@ -12,7 +12,8 @@
 #include "build_config.h"
 
 // The installer and the uninstaller run this after killing the app, whose exit
-// path is what normally turns the system proxy off.
+// path is what normally turns the system proxy off. A normal launch also runs
+// the same cleanup below before starting in case a previous run crashed.
 constexpr char kClearStaleProxyArgument[] = "--clear-stale-proxy";
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -28,6 +29,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     WindowPluginActivateWindow(running);
     return EXIT_SUCCESS;
   }
+
+  // A previous run killed by a crash can leave the WinINet proxy pointing at
+  // its dead local port; restore its saved settings before starting.
+  ProxyPluginClearStaleProxy();
 
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.

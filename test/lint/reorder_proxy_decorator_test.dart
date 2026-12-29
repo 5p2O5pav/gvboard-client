@@ -39,12 +39,13 @@ void main() {
       final offenders = <String>[];
 
       for (final entity in Directory('lib').listSync(recursive: true)) {
-        if (entity is! File ||
-            !entity.path.endsWith('.dart') ||
-            entity.path.contains('/generated/')) {
+        if (entity is! File || !entity.path.endsWith('.dart')) {
           continue;
         }
-        final path = p.relative(entity.path);
+        final path = p.posix.joinAll(p.split(p.relative(entity.path)));
+        if (path.contains('/generated/')) {
+          continue;
+        }
         if (_allowed.contains(path)) {
           continue;
         }

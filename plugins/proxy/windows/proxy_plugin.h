@@ -6,13 +6,31 @@
 #include <flutter/method_channel.h>
 #include <flutter/plugin_registrar_windows.h>
 
+#include <map>
 #include <memory>
 #include <optional>
+#include <string>
 
 namespace proxy {
 
-// Turns off a system proxy that still points at GVBoard's address while
-// nothing listens on its port any more, the state a killed app leaves behind.
+// One WinINet connection's settings as captured before this app changed them.
+struct ProxyConnectionSettings {
+  DWORD flags = 0;
+  std::wstring proxy_server;
+  std::wstring proxy_bypass;
+  std::wstring autoconfig_url;
+};
+
+// The original settings for every connection present when the proxy started,
+// together with the local port the app pointed them at.
+struct ProxyBackup {
+  DWORD port = 0;
+  std::map<std::wstring, ProxyConnectionSettings> connections;
+};
+
+// Restores (or, without a backup, clears) a system proxy that still points at
+// GVBoard's address while nothing listens on its port any more, the state a
+// killed app leaves behind.
 bool ClearStaleProxy();
 
 class ProxyPlugin : public flutter::Plugin {
@@ -38,10 +56,13 @@ class ProxyPlugin : public flutter::Plugin {
       HWND window, UINT message, WPARAM wparam, LPARAM lparam);
 
  private:
+  bool RestoreAppliedProxy();
+
   flutter::PluginRegistrarWindows* registrar_ = nullptr;
   int window_proc_id_ = -1;
-  // Whether this process is the one that pointed Windows at a proxy.
-  bool proxy_applied_ = false;
+  // Present while this process is responsible for the system proxy.
+  std::optional<ProxyBackup> backup_;
+  int applied_port_ = 0;
 };
 
 }  // namespace proxy

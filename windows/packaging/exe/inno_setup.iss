@@ -25,7 +25,7 @@ var
   i: Integer;
   ResultCode: Integer;
 begin
-  Processes := ['GVBoard.exe', 'GVBoardCore.exe', 'GVBoardHelperService.exe'];
+  Processes := ['{{EXECUTABLE_NAME}}', 'GVBoardCore.exe', 'GVBoardHelperService.exe'];
 
   for i := 0 to GetArrayLength(Processes)-1 do
   begin
@@ -113,8 +113,8 @@ end;
 // windows/runner/Runner.rc.
 procedure RemoveUserData;
 begin
-  DelTree(ExpandConstant('{userappdata}\com.follow\clash'), True, True, True);
-  DelTree(ExpandConstant('{localappdata}\com.follow\clash'), True, True, True);
+  DelTree(ExpandConstant('{userappdata}\com.follow\{{DISPLAY_NAME}}'), True, True, True);
+  DelTree(ExpandConstant('{localappdata}\com.follow\{{DISPLAY_NAME}}'), True, True, True);
   RemoveDir(ExpandConstant('{userappdata}\com.follow'));
   RemoveDir(ExpandConstant('{localappdata}\com.follow'));
 end;
