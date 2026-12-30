@@ -71,12 +71,6 @@ class AccountView extends ConsumerWidget {
               online: !state.isOffline,
             ),
           ),
-          if (api != null && !state.isOffline)
-            _DeferredSection(
-              title: '订单记录',
-              glyph: AppGlyphs.receipt,
-              child: _OrdersSection(api: api),
-            ),
           if (api != null && !state.isOffline) ...[
             _DeferredSection(
               title: '邀请与佣金',
@@ -119,17 +113,6 @@ class AccountView extends ConsumerWidget {
         ],
       ),
     );
-  }
-
-  static String _orderSummary(GvboardOrder order) {
-    final status = switch (order.status) {
-      0 => '待支付',
-      1 => '处理中',
-      2 => '已取消',
-      3 => '已完成',
-      _ => '未知状态',
-    };
-    return '$status  ·  金额：${_money(order.totalAmount)}';
   }
 
   static String _money(num amount) => (amount / 100).toStringAsFixed(2);
@@ -275,41 +258,6 @@ class _DeferredSectionState extends State<_DeferredSection> {
       ),
       if (_expanded) widget.child,
     ],
-  );
-}
-
-class _OrdersSection extends StatefulWidget {
-  const _OrdersSection({required this.api});
-  final GvboardApi api;
-
-  @override
-  State<_OrdersSection> createState() => _OrdersSectionState();
-}
-
-class _OrdersSectionState extends State<_OrdersSection> {
-  late final Future<List<GvboardOrder>> _future = widget.api.orders();
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<List<GvboardOrder>>(
-    future: _future,
-    builder: (context, snapshot) {
-      if (snapshot.connectionState != ConnectionState.done) {
-        return const ListItem(title: Text('正在加载订单…'));
-      }
-      if (snapshot.hasError) {
-        return ListItem(title: Text('订单加载失败：${snapshot.error}'));
-      }
-      final orders = snapshot.data ?? const [];
-      if (orders.isEmpty) return const ListItem(title: Text('暂无订单'));
-      return generateGroup([
-        for (final order in orders.take(10))
-          ListItem(
-            leading: const GlyphIcon(AppGlyphs.receipt),
-            title: Text(order.tradeNo),
-            subtitle: Text(AccountView._orderSummary(order)),
-          ),
-      ]);
-    },
   );
 }
 
