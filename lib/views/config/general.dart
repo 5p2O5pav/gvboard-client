@@ -6,7 +6,6 @@ import 'package:gvboard/models/models.dart';
 import 'package:gvboard/providers/providers.dart';
 import 'package:gvboard/views/config/on_demand.dart';
 import 'package:gvboard/views/config/override.dart';
-import 'package:gvboard/views/config/user_agents.dart';
 import 'package:gvboard/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,23 +26,6 @@ class LogLevelItem extends ConsumerWidget {
       onChanged: (ref, value) => ref
           .read(patchClashConfigProvider.notifier)
           .update((state) => state.copyWith(logLevel: value)),
-    );
-  }
-}
-
-class UaItem extends ConsumerWidget {
-  const UaItem({super.key});
-
-  @override
-  Widget build(BuildContext context, ref) {
-    final appLocalizations = context.appLocalizations;
-    final globalUa = ref.watch(
-      patchClashConfigProvider.select((state) => state.globalUa),
-    );
-    return ListItem.open(
-      title: Text(appLocalizations.userAgent),
-      subtitle: Text(globalUa ?? appLocalizations.defaultText),
-      widget: const UserAgentsView(),
     );
   }
 }
@@ -341,7 +323,6 @@ class GeneralView extends ConsumerWidget {
 
   List<Widget> _requestItems() {
     return [
-      const UaItem(),
       _appSettingToggle(
         title: (l) => l.checkCertificate,
         select: (state) => state.checkCertificate,

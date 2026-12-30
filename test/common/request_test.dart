@@ -6,7 +6,9 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:gvboard/common/constant.dart';
 import 'package:gvboard/common/request.dart';
+import 'package:gvboard/state.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 class _StalledHttpClient extends Fake implements HttpClient {
   @override
@@ -48,6 +50,35 @@ void main() {
           DioExceptionType.badResponse,
         ),
       ),
+    );
+  });
+
+  test('getTextResponseForUrl sends the package user agent', () async {
+    globalState.packageInfo = PackageInfo(
+      appName: 'GVBoard',
+      packageName: 'com.follow.gvboard',
+      version: '1.2.3',
+      buildNumber: '1',
+    );
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    String? received;
+    server.listen((request) async {
+      received = request.headers.value(HttpHeaders.userAgentHeader);
+      request.response.write('proxies: []\n');
+      await request.response.close();
+    });
+    final bindingOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = bindingOverrides);
+
+    await Request().getTextResponseForUrl(
+      'http://127.0.0.1:${server.port}/subscription',
+    );
+
+    expect(
+      received,
+      'GVBoard/v1.2.3 clash-verge Platform/${Platform.operatingSystem}',
     );
   });
 

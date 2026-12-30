@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/io.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gvboard/common/request.dart';
 import 'package:gvboard/gvboard/gvboard.dart';
 import 'package:gvboard/oss/oss.dart';
@@ -175,7 +174,6 @@ void main() {
 
   test('订阅下载通道即使全局旁路生效也强制校验证书', () async {
     // globalState.ua 在 findProxy 回调里被读取，测试环境补齐其依赖。
-    globalState.container = ProviderContainer();
     globalState.packageInfo = PackageInfo(
       appName: 'test',
       packageName: 'test',

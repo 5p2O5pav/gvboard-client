@@ -164,7 +164,6 @@
   "startupAndBackground": "Startup and background",
   "requestsAndUpdates": "Requests and updates",
   "logsAndDiagnostics": "Logs and diagnostics",
-  "userAgent": "User-Agent",
   "unifiedDelay": "Unified delay",
   "tcpConcurrent": "TCP concurrent",
   "geodataLoader": "Geo low-memory mode",

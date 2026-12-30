@@ -164,7 +164,6 @@
   "startupAndBackground": "启动与后台",
   "requestsAndUpdates": "请求与更新",
   "logsAndDiagnostics": "日志与诊断",
-  "userAgent": "用户代理",
   "unifiedDelay": "统一延迟",
   "tcpConcurrent": "TCP并发",
   "geodataLoader": "Geo低内存模式",
