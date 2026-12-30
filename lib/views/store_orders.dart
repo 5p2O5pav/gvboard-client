@@ -4,8 +4,7 @@ import '../common/dialog.dart';
 import '../gvboard/gvboard.dart';
 import '../ui/icons/icons.dart';
 import '../ui/ui.dart';
-
-String storeMoney(num cents) => (cents / 100).toStringAsFixed(2);
+import 'store_checkout.dart';
 
 String _status(int status) => switch (status) {
   0 => '待支付',
@@ -190,6 +189,86 @@ class _StoreOrderDetailState extends State<StoreOrderDetail> {
     }
   }
 
+  /// Resumes payment for this unpaid order: pick a method, check out, show
+  /// the QR code or cashier page, then briefly watch the status.
+  Future<void> _pay(Map<String, dynamic> data) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final order = GvboardOrder.fromJson(data);
+      final methods = order.totalAmount == 0
+          ? const <Map<String, dynamic>>[]
+          : await widget.api.paymentMethods();
+      if (!mounted) return;
+      if (order.totalAmount != 0 && methods.isEmpty) {
+        throw const GvboardApiException('当前没有可用支付方式');
+      }
+      final method = await showConfirmOrderDialog(
+        context: context,
+        title: '继续支付 · ${order.planName ?? '订单'}',
+        total: order.totalAmount,
+        details: [
+          for (final (key, label) in const [
+            ('handling_amount', '手续费'),
+            ('discount_amount', '优惠'),
+            ('surplus_amount', '订阅折抵'),
+            ('refund_amount', '退款'),
+            ('balance_amount', '余额抵扣'),
+          ])
+            if (data[key] case final num amount when amount != 0)
+              (label, amount),
+        ],
+        options: [
+          for (final method in methods)
+            if (method['id'] case final num id)
+              (id.toInt(), '${method['name'] ?? '继续支付'}'),
+        ],
+      );
+      if (method == null || !mounted) return;
+      final result = await widget.api.checkout(widget.tradeNo, method);
+      if (!mounted) return;
+      await presentCheckoutResult(context: context, result: result);
+      await _watchPaid();
+    } on Object catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Watches a just-resumed payment briefly and refreshes on any change.
+  Future<void> _watchPaid() async {
+    for (var i = 0; i < 10; i++) {
+      await Future<void>.delayed(const Duration(seconds: 3));
+      if (!mounted) return;
+      try {
+        final status = await widget.api.orderStatus(widget.tradeNo);
+        if (!mounted) return;
+        if (status == 0) continue;
+        _refresh();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              switch (status) {
+                1 => '支付已确认，正在开通',
+                2 => '订单已取消',
+                3 => '订单已完成',
+                _ => '订单状态已更新',
+              },
+            ),
+          ),
+        );
+        return;
+      } on Exception {
+        return;
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) => CommonScaffold(
     title: '订单详情',
@@ -253,12 +332,18 @@ class _StoreOrderDetailState extends State<StoreOrderDetail> {
                       title: Text(label),
                       trailing: Text('¥${storeMoney(amount)}'),
                     ),
-                if (order.status == 0 && !_cancelled)
+                if (order.status == 0 && !_cancelled) ...[
+                  ListItem(
+                    leading: const GlyphIcon(AppGlyphs.wallet),
+                    title: const Text('继续支付'),
+                    onTap: _busy ? null : () => _pay(data),
+                  ),
                   ListItem(
                     leading: const GlyphIcon(AppGlyphs.close),
                     title: const Text('取消订单'),
                     onTap: _busy ? null : _cancel,
                   ),
+                ],
               ],
             ),
           ],

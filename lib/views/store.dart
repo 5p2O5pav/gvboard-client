@@ -13,6 +13,7 @@ import '../pages/internal_browser.dart';
 import '../providers/providers.dart';
 import '../ui/icons/icons.dart';
 import '../ui/ui.dart';
+import 'store_checkout.dart';
 import 'store_intent.dart';
 import 'store_orders.dart';
 
@@ -623,57 +624,36 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
     };
     final api = widget.api;
     final quote = await api.orderPreview(input);
-    final methods = (quote['total'] == 0)
+    final total = quote['total'] as num? ?? 0;
+    final methods = total == 0
         ? <Map<String, dynamic>>[]
         : await api.paymentMethods();
     if (!mounted) return;
-    if (quote['total'] != 0 && methods.isEmpty)
+    if (total != 0 && methods.isEmpty)
       throw const GvboardApiException('当前没有可用支付方式');
-    final method = await dialogs.showCommonDialog<int>(
+    final method = await showConfirmOrderDialog(
       context: context,
-      child: Builder(
-        builder: (context) => CommonDialog(
-          title: '确认订单 · ${widget.plan['name'] ?? '套餐'}',
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('取消'),
-            ),
-            if (methods.isEmpty)
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(0),
-                child: const Text('确认创建订单'),
-              ),
-            for (final method in methods)
-              if (method['id'] case final num id)
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(id.toInt()),
-                  child: Text('${method['name'] ?? '继续支付'}'),
-                ),
-          ],
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final (key, label) in const [
-                ('price', '原价'),
-                ('coupon', '优惠券'),
-                ('user_discount', '会员折扣'),
-                ('surplus', '订阅折抵'),
-                ('balance', '余额抵扣'),
-              ])
-                if (quote[key] case final num amount when amount != 0)
-                  Text('$label：¥${storeMoney(amount)}'),
-              Text(
-                '应付：¥${storeMoney(quote['total'] as num? ?? 0)}',
-                style: AppTextStyle.headline.of(context, emphasized: true),
-              ),
-              if ((quote['type'] as num?)?.toInt() == 3)
-                const Text('请注意，变更订阅会导致当前订阅被新订阅覆盖。'),
-            ],
-          ),
-        ),
-      ),
+      title: '确认订单 · ${widget.plan['name'] ?? '套餐'}',
+      total: total,
+      details: [
+        for (final (key, label) in const [
+          ('price', '原价'),
+          ('coupon', '优惠券'),
+          ('user_discount', '会员折扣'),
+          ('surplus', '订阅折抵'),
+          ('balance', '余额抵扣'),
+        ])
+          if (quote[key] case final num amount when amount != 0)
+            (label, amount),
+      ],
+      notes: (quote['type'] as num?)?.toInt() == 3
+          ? const ['请注意，变更订阅会导致当前订阅被新订阅覆盖。']
+          : const [],
+      options: [
+        for (final method in methods)
+          if (method['id'] case final num id)
+            (id.toInt(), '${method['name'] ?? '继续支付'}'),
+      ],
     );
     if (method == null || !mounted) return;
     final tradeNo = await api.createOrder(input);
@@ -681,31 +661,7 @@ class _PurchaseSheetState extends State<_PurchaseSheet> {
     setState(() => _tradeNo = tradeNo);
     final result = await api.checkout(tradeNo, method);
     if (!mounted) return;
-    final link = result['data'];
-    final uri = link is String ? Uri.tryParse(link) : null;
-    if (result['type'] == 0 && link is String && link.isNotEmpty) {
-      await dialogs.showCommonDialog(
-        context: context,
-        child: Builder(
-          builder: (context) => CommonDialog(
-            title: '扫码支付',
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('关闭'),
-              ),
-            ],
-            child: QrCodeView(data: link, size: 200),
-          ),
-        ),
-      );
-    } else if (result['type'] == 1 &&
-        uri != null &&
-        ['http', 'https'].contains(uri.scheme)) {
-      await InternalBrowserPage.open(context, link as String);
-    } else if (result['type'] != -1 && result['type'] != 2) {
-      throw const GvboardApiException('此支付方式未返回可用链接，请在订单记录查看');
-    }
+    await presentCheckoutResult(context: context, result: result);
     if (mounted) {
       setState(
         () =>
