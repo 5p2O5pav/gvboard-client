@@ -198,20 +198,28 @@ void main() {
       when(
         api.invite,
       ).thenAnswer((_) async => GvboardInviteOverview.fromJson({}));
+      when(api.plans).thenAnswer((_) async => []);
       when(() => api.commissions()).thenAnswer((_) async => []);
       await _pump(tester, _Account(api), const AccountView());
       verifyNever(api.orders);
       verifyNever(api.subscriptions);
-      verifyNever(api.invite);
-      verifyNever(api.commissions);
-      final orderSection = find.text('订单记录');
-      await tester.ensureVisible(orderSection);
-      await tester.tap(orderSection);
-      await tester.pumpAndSettle();
-      verify(api.orders).called(1);
+      // 邀请区默认展开：在线时立即加载邀请概览、套餐价与佣金明细。
+      verify(api.invite).called(1);
+      verify(api.plans).called(1);
+      verify(() => api.commissions()).called(1);
+      // 订单记录入口已移除：订单只在商店页拉取，账号页不再出现。
+      expect(find.text('订单记录'), findsNothing);
       expect(find.text('账号安全'), findsNothing);
       expect(find.text('登录记录'), findsNothing);
+      // 邀请区变长后"支持"区滚出视口，懒加载列表需要滚动到目标处再断言。
+      await tester.dragUntilVisible(
+        find.text('修改密码'),
+        find.byType(ListView).first,
+        const Offset(0, -300),
+      );
+      await tester.pumpAndSettle();
       expect(find.text('修改密码'), findsOneWidget);
+      verifyNever(api.orders);
     },
   );
 }

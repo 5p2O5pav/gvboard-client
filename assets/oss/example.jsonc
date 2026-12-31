@@ -9,6 +9,12 @@
   // 网站或主站地址。
   "website_url": "https://www.example.com",
 
+  // 邀请链接模板（可选）。客户端会把邀请码拼到末尾；模板里写 {code} 表示占位符，
+  // 例如 "https://www.example.com/#/register?code={code}"。
+  // 不写 {code} 时直接把邀请码追加到模板末尾。
+  // 留空时使用面板站点（API 同源）的 #/register?code= 注册页。
+  "invite_url": "https://www.example.com/#/register?code=",
+
   "brand": {
     // 完整品牌名称，用于空间足够的页面。
     "name": "My Client",

@@ -269,6 +269,14 @@ extension ColorExtension on Color {
     return withValues(alpha: 0.15);
   }
 
+  Color get opacity16 {
+    return withValues(alpha: 0.16);
+  }
+
+  Color get opacity25 {
+    return withValues(alpha: 0.25);
+  }
+
   Color get opacity10 {
     return withValues(alpha: 0.1);
   }

@@ -118,6 +118,7 @@ class OssConfig {
     required this.clientUpdate,
     required this.network,
     this.websiteUrl = '',
+    this.inviteUrl = '',
   });
 
   final int schemaVersion;
@@ -129,6 +130,10 @@ class OssConfig {
   final OssClientUpdate clientUpdate;
   final OssNetworkPolicy network;
   final String websiteUrl;
+
+  /// 邀请链接前缀模板。客户端把邀请码拼到末尾；模板包含 `{code}` 时按占位符
+  /// 替换。留空时回退到 `website_url + '#/register?code='`。
+  final String inviteUrl;
 
   /// Whether this is the packaged plaintext fallback configuration generated
   /// from `branding.yaml`, which must only be used after all remote/cached
@@ -167,6 +172,16 @@ class OssConfig {
         throw FormatException('OSS API 地址无效：${api.baseUrl}');
       }
     }
+    if (inviteUrl.trim().isNotEmpty) {
+      // `{code}` 占位符不是合法 URL 字符，先换成普通字符再解析。
+      final probe = Uri.tryParse(inviteUrl.trim().replaceAll('{code}', 'x'));
+      if (probe == null ||
+          !probe.hasScheme ||
+          probe.host.isEmpty ||
+          (probe.scheme != 'https' && probe.scheme != 'http')) {
+        throw FormatException('OSS 邀请链接模板无效：$inviteUrl');
+      }
+    }
     if (offline.maxDays < 0 || offline.maxDays > 3650) {
       throw const FormatException('OSS 离线有效期无效');
     }
@@ -201,6 +216,7 @@ class OssConfig {
         (json['network'] as Map?)?.cast<String, dynamic>() ?? const {},
       ),
       websiteUrl: json['website_url'] as String? ?? '',
+      inviteUrl: json['invite_url'] as String? ?? '',
     );
   }
 

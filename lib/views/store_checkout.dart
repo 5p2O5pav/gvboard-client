@@ -9,14 +9,15 @@ String storeMoney(num cents) => (cents / 100).toStringAsFixed(2);
 /// The confirm-order dialog: the price breakdown, then the payment methods
 /// as selectable rows, with 取消/确认 as the only actions — so the default
 /// (filled) action stays the actual confirm, whatever the method count.
-class ConfirmOrderDialog extends StatefulWidget {
-  const ConfirmOrderDialog({
+/// Only shown through [showConfirmOrderDialog], which mirrors
+/// `ConfirmOrderDialog.options` in its return contract.
+class _ConfirmOrderDialog extends StatefulWidget {
+  const _ConfirmOrderDialog({
     required this.title,
     required this.total,
     this.details = const [],
     this.notes = const [],
     this.options = const [],
-    super.key,
   });
 
   final String title;
@@ -34,10 +35,10 @@ class ConfirmOrderDialog extends StatefulWidget {
   final List<(int, String)> options;
 
   @override
-  State<ConfirmOrderDialog> createState() => _ConfirmOrderDialogState();
+  State<_ConfirmOrderDialog> createState() => _ConfirmOrderDialogState();
 }
 
-class _ConfirmOrderDialogState extends State<ConfirmOrderDialog> {
+class _ConfirmOrderDialogState extends State<_ConfirmOrderDialog> {
   int? _selected;
 
   @override
@@ -104,7 +105,7 @@ class _ConfirmOrderDialogState extends State<ConfirmOrderDialog> {
 }
 
 /// Pops the chosen method: null for 取消, 0 for a zero-amount order, or the
-/// method id. [options] mirrors [ConfirmOrderDialog.options].
+/// method id. [options] mirrors the dialog widget's own `options` field.
 Future<int?> showConfirmOrderDialog({
   required BuildContext context,
   required String title,
@@ -115,7 +116,7 @@ Future<int?> showConfirmOrderDialog({
 }) {
   return dialogs.showCommonDialog<int>(
     context: context,
-    child: ConfirmOrderDialog(
+    child: _ConfirmOrderDialog(
       title: title,
       total: total,
       details: details,
