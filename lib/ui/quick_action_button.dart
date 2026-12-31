@@ -19,6 +19,7 @@ class QuickActionButton extends StatelessWidget {
     required this.label,
     required this.glyph,
     required this.onTap,
+    this.foreground,
     super.key,
   });
 
@@ -26,15 +27,18 @@ class QuickActionButton extends StatelessWidget {
   final Glyph glyph;
   final VoidCallback? onTap;
 
+  /// 覆盖图标与文字的颜色；用于破坏性操作（如退出登录）的强调色。
+  final Color? foreground;
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final enabled = onTap != null;
     final iconColor = enabled
-        ? colorScheme.onSurfaceVariant
+        ? (foreground ?? colorScheme.onSurfaceVariant)
         : colorScheme.onSurfaceVariant.withValues(alpha: .38);
     final textColor = enabled
-        ? colorScheme.onSurface
+        ? (foreground ?? colorScheme.onSurface)
         : colorScheme.onSurface.withValues(alpha: .38);
     return Material(
       color: SurfaceLevel.card.colorOf(colorScheme),

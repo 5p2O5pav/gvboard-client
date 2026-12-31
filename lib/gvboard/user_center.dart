@@ -106,6 +106,18 @@ class GvboardInviteOverview {
       commissionBalance: (stat['commission_balance'] as num?)?.toInt() ?? 0,
     );
   }
+
+  /// 与 [GvboardInviteOverview.fromJson] 对应的序列化，供本地缓存使用。
+  Map<String, dynamic> toJson() => {
+    'codes': [for (final code in codes) code.toJson()],
+    'stat': {
+      'invitees': invitees,
+      'total_commission': totalCommission,
+      'pending_commission': pendingCommission,
+      'commission_rate': commissionRate,
+      'commission_balance': commissionBalance,
+    },
+  };
 }
 
 class GvboardInviteCode {
@@ -119,6 +131,9 @@ class GvboardInviteCode {
         code: json['code'] as String? ?? '',
         views: (json['pv'] as num?)?.toInt() ?? 0,
       );
+
+  /// 与 [GvboardInviteCode.fromJson] 对应的序列化，供本地缓存使用。
+  Map<String, dynamic> toJson() => {'code': code, 'pv': views};
 }
 
 class GvboardCommissionEntry {

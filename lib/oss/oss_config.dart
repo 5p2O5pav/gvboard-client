@@ -119,6 +119,7 @@ class OssConfig {
     required this.network,
     this.websiteUrl = '',
     this.inviteUrl = '',
+    this.inviteCommissionLoop,
   });
 
   final int schemaVersion;
@@ -134,6 +135,13 @@ class OssConfig {
   /// 邀请链接前缀模板。客户端把邀请码拼到末尾；模板包含 `{code}` 时按占位符
   /// 替换。留空时回退到 `website_url + '#/register?code='`。
   final String inviteUrl;
+
+  /// 是否循环返佣（远程 OSS `invite_commission_loop`，镜像后台"佣金仅首次发放"
+  /// 开关的反义）：
+  /// - `true`：循环返佣，文案为"从好友的每一单消费中获得 xx% 佣金"
+  /// - `false`：首单返佣，文案为"从好友的首单消费中获得 xx% 佣金"
+  /// - 缺省（null）：不参与模式判断，显示默认文案"好友注册后，你获得 xx% 佣金"
+  final bool? inviteCommissionLoop;
 
   /// Whether this is the packaged plaintext fallback configuration generated
   /// from `branding.yaml`, which must only be used after all remote/cached
@@ -217,6 +225,7 @@ class OssConfig {
       ),
       websiteUrl: json['website_url'] as String? ?? '',
       inviteUrl: json['invite_url'] as String? ?? '',
+      inviteCommissionLoop: json['invite_commission_loop'] as bool?,
     );
   }
 

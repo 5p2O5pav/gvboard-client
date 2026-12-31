@@ -6,12 +6,12 @@ import 'dart:math';
 ///
 /// - 模板包含 `{code}` 时替换占位符；
 /// - 模板不含 `{code}` 时把（编码后的）邀请码追加到模板末尾；
-/// - 模板为空时回退到面板站点（API 同源）的 `#/register?code=` 注册页，
-///   与 Web 端 `Invite.vue` 的拼法一致；
-/// - 连回退源也没有时返回裸邀请码（保持旧行为）。
+/// - 模板为空时回退到后端站点网址（管理端"站点网址"设置）+ `#/register?code=`
+///   的注册页，与 Web 端 `Invite.vue` 的拼法一致；
+/// - 站点网址也未填写时返回裸邀请码（保持旧行为）。
 String buildInviteLink({
   required String template,
-  required String fallbackOrigin,
+  required String fallbackSiteUrl,
   required String code,
 }) {
   final cleaned = code.trim();
@@ -23,9 +23,9 @@ String buildInviteLink({
         ? trimmed.replaceAll('{code}', encoded)
         : '$trimmed$encoded';
   }
-  final origin = fallbackOrigin.trim();
-  if (origin.isEmpty) return cleaned;
-  return '$origin/#/register?code=$encoded';
+  final siteUrl = fallbackSiteUrl.trim().replaceAll(RegExp(r'/+$'), '');
+  if (siteUrl.isEmpty) return cleaned;
+  return '$siteUrl/#/register?code=$encoded';
 }
 
 /// 分享话术：复制后可直接发给好友。
@@ -85,11 +85,6 @@ List<String> commissionTickerMessages({
   final totalWeight = rewards.fold(0, (sum, reward) => sum + reward.weight);
   final messages = <String>[];
   for (var i = 0; i < count; i++) {
-    // 每 6 条插入一条站级热度，营造“很多人在赚”的氛围。
-    if (i > 0 && i % 6 == 0) {
-      messages.add('今日已有 ${12 + random.nextInt(88)} 位用户获得佣金');
-      continue;
-    }
     var pick = random.nextInt(totalWeight);
     var chosen = rewards.last;
     for (final reward in rewards) {
@@ -101,7 +96,7 @@ List<String> commissionTickerMessages({
     }
     messages.add(
       '${maskedEmail(random)} '
-      '刚刚获得 ¥${(chosen.cents / 100).toStringAsFixed(2)} 佣金',
+      '获得了 ¥${(chosen.cents / 100).toStringAsFixed(2)} 佣金',
     );
   }
   return messages;
@@ -113,10 +108,8 @@ String maskedEmail(Random random) {
   final domain = _tickerDomains[random.nextInt(_tickerDomains.length)];
   if (random.nextInt(4) == 0) {
     // 手机号样式的本地部分，例如 138****5678@163.com。
-    String digits(int n) => List.filled(
-      n,
-      0,
-    ).map((_) => random.nextInt(10)).join();
+    String digits(int n) =>
+        List.filled(n, 0).map((_) => random.nextInt(10)).join();
     return '1${digits(2)}****${digits(4)}@$domain';
   }
   String chars(int n) => List.filled(

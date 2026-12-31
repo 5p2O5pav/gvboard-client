@@ -1,5 +1,8 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
+import 'package:gvboard/enum/enum.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,107 +12,12 @@ import '../common/constant.dart';
 import '../common/dialog.dart';
 import '../gvboard/gvboard.dart';
 import '../features/form/form_row.dart';
-import '../pages/internal_browser.dart';
 import '../providers/providers.dart';
 import '../ui/icons/icons.dart';
 import '../ui/ui.dart';
 
-class AccountView extends ConsumerWidget {
+class AccountView extends ConsumerStatefulWidget {
   const AccountView({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final controller = ref.watch(accountProvider);
-    return ValueListenableBuilder<AccountState>(
-      valueListenable: controller,
-      builder: (context, state, _) =>
-          _buildPage(context, ref, controller, state),
-    );
-  }
-
-  Widget _buildPage(
-    BuildContext context,
-    WidgetRef ref,
-    AccountController controller,
-    AccountState state,
-  ) {
-    final api = controller.api;
-    final email = state.user?.email ?? '未获取账号信息';
-    return CommonScaffold(
-      title: dedicatedClientBuild ? '账号' : '我的',
-      body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(
-          top: context.contentTopPadding,
-          bottom: 16 + context.bottomInset,
-        ),
-        children: [
-          generateSection(
-            items: [
-              ListItem(
-                leading: const GlyphIcon(AppGlyphs.account),
-                title: Text(email),
-              ),
-              ListItem(
-                leading: GlyphIcon(
-                  state.isOffline ? AppGlyphs.warning : AppGlyphs.vpn,
-                ),
-                title: Text(state.isOffline ? '离线模式' : '在线'),
-              ),
-              if (state.user != null)
-                ListItem(
-                  leading: const GlyphIcon(AppGlyphs.wallet),
-                  title: Text('账户余额：${_money(state.user!.balance)}'),
-                  subtitle: Text('可管理订阅数：${state.user!.subscriptionLimit}'),
-                ),
-              if (state.user != null && api != null && !state.isOffline)
-                _UserStatSection(controller: controller),
-            ],
-          ),
-          if (api != null && !state.isOffline) _InviteSection(api: api),
-          _DeferredSection(
-            title: '套餐与订阅',
-            glyph: AppGlyphs.profiles,
-            child: _SubscriptionsSection(
-              controller: controller,
-              online: !state.isOffline,
-            ),
-          ),
-          generateSection(
-            title: '支持',
-            items: [
-              ListItem(
-                leading: const GlyphIcon(AppGlyphs.language),
-                title: const Text('访问官网'),
-                onTap: () => InternalBrowserPage.open(
-                  context,
-                  state.oss?.siteUrl.isNotEmpty == true
-                      ? state.oss!.siteUrl
-                      : defaultWebsiteUrl,
-                  title: '官网',
-                ),
-              ),
-              ListItem(
-                leading: const GlyphIcon(AppGlyphs.send),
-                title: const Text('联系客服'),
-                onTap: () =>
-                    _customerService(context, state.oss?.customerService.url),
-              ),
-              ListItem(
-                leading: const GlyphIcon(AppGlyphs.password),
-                title: const Text('修改密码'),
-                onTap: () => _changePassword(context, controller),
-              ),
-              ListItem(
-                leading: const GlyphIcon(AppGlyphs.logout),
-                title: const Text('退出登录'),
-                onTap: () => _logout(ref),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 
   static String _money(num amount) => (amount / 100).toStringAsFixed(2);
 
@@ -200,351 +108,672 @@ class AccountView extends ConsumerWidget {
     await ref.read(accountProvider).logout();
   }
 
-  static Future<void> _customerService(
-    BuildContext context,
-    String? url,
-  ) async {
-    final target = url == null || url.isEmpty ? defaultCustomerServiceUrl : url;
-    await InternalBrowserPage.open(context, target, title: '客服');
-  }
-}
-
-/// 邀请与佣金：渐变英雄卡、佣金播报、一键复制的完整邀请链接、概览与明细。
-///
-/// 仅在在线且拿到 API 时展示；离线时整个区块隐藏，不影响其余账号功能。
-class _InviteSection extends StatefulWidget {
-  const _InviteSection({required this.api});
-
-  final GvboardApi api;
-
   @override
-  State<_InviteSection> createState() => _InviteSectionState();
+  ConsumerState<AccountView> createState() => _AccountViewState();
 }
 
-class _InviteSectionState extends State<_InviteSection> {
-  late Future<GvboardInviteOverview> _overview;
-  late Future<List<Map<String, dynamic>>> _plans;
-  late Future<List<GvboardCommissionEntry>> _commissions;
-  var _commissionPage = 1;
-  var _loadingMoreCommissions = false;
-  var _hasMoreCommissions = true;
+class _AccountViewState extends ConsumerState<AccountView> {
+  /// 账号页数据快照（来自缓存或最新拉取）；null 表示尚无数据（加载中）。
+  final ValueNotifier<AccountPageSnapshot?> _snapshot = ValueNotifier(null);
+
+  /// 手动刷新进行中（英雄卡刷新按钮转圈；静默刷新不置位，保持无感）。
+  final ValueNotifier<bool> _refreshing = ValueNotifier(false);
+
+  /// 首次可见拉取失败且没有任何数据时置位（界面给出重试行）。
+  final ValueNotifier<bool> _failed = ValueNotifier(false);
+
+  /// 当前快照对应的面板 ID；面板切换时重新读对应缓存。
+  String? _snapshotOssId;
+
+  /// 防止并发刷新。
+  bool _refreshActive = false;
+
+  late final AccountController _controller = ref.read(accountProvider);
 
   @override
   void initState() {
     super.initState();
-    _overview = widget.api.invite();
-    _plans = widget.api.plans();
-    _commissions = widget.api.commissions().then((entries) {
-      _hasMoreCommissions = entries.length == 20;
-      return entries;
+    // 每次切到"账号"页都视为一次显示：按缓存时效决定是否静默更新。
+    ref.listenManual(currentPageLabelProvider, (_, pageLabel) {
+      if (pageLabel == PageLabel.account) {
+        unawaited(_onShown());
+      }
     });
+    // 面板（多线路）切换时快照作废，重新读对应面板的缓存。
+    _controller.addListener(_handleAccountChanged);
+    unawaited(_onShown());
   }
 
-  /// 远程 OSS 的 `invite_url` 模板；留空时由客户端回退到面板同源注册页。
-  String _linkFor(String code) => buildInviteLink(
-    template: widget.api.config.inviteUrl,
-    fallbackOrigin: _fallbackOrigin,
-    code: code,
-  );
-
-  String get _fallbackOrigin {
-    final apis = widget.api.config.apis;
-    if (apis.isEmpty) return '';
-    return Uri.tryParse(apis.first.baseUrl)?.origin ?? '';
+  @override
+  void dispose() {
+    _controller.removeListener(_handleAccountChanged);
+    _snapshot.dispose();
+    _refreshing.dispose();
+    _failed.dispose();
+    super.dispose();
   }
 
-  Future<void> _copy(String text, String message) async {
-    await Clipboard.setData(ClipboardData(text: text));
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  void _handleAccountChanged() {
+    final api = _controller.api;
+    final ossId = api?.config.ossId ?? '';
+    if (ossId != _snapshotOssId) {
+      unawaited(_onShown());
     }
   }
 
-  /// 已有邀请码则直接用；一个都没有时先静默生成一个再拼链接。
-  Future<String> _ensureLink(GvboardInviteOverview overview) async {
-    final code = overview.codes
-        .map((entry) => entry.code)
-        .firstWhere((code) => code.isNotEmpty, orElse: () => '');
-    if (code.isNotEmpty) return _linkFor(code);
-    final created = await _createCode();
-    if (created.isEmpty) {
-      throw const GvboardApiException('邀请码生成失败，请稍后再试');
-    }
-    return _linkFor(created);
-  }
-
-  Future<String> _createCode() async {
-    final result = await widget.api.generateInviteCode();
-    final raw = result['code'] ?? result['url'] ?? result['link'];
-    final code = raw == null ? '' : '$raw';
-    if (mounted) {
-      setState(() => _overview = widget.api.invite());
-    }
-    return code;
-  }
-
-  Future<void> _inviteNow(GvboardInviteOverview overview) async {
-    try {
-      final link = await _ensureLink(overview);
-      await _copy(link, '邀请链接已复制，快去分享给好友吧');
-    } on Object catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
+  /// 一次"显示"账号页：优先用缓存渲染，然后按 24 小时时效决定是否静默更新。
+  Future<void> _onShown() async {
+    final controller = ref.read(accountProvider);
+    final api = controller.api;
+    if (api == null || controller.value.isOffline) return;
+    final ossId = api.config.ossId;
+    if (_snapshotOssId != ossId) {
+      _snapshotOssId = ossId;
+      final cached = await AccountPageCache.load(ossId);
+      if (!mounted) return;
+      if (cached != null) {
+        _snapshot.value = cached;
+        _failed.value = false;
       }
     }
+    final snapshot = _snapshot.value;
+    if (snapshot == null) {
+      // 没有缓存：可见地临时拉取一次（失败给出重试行）。
+      await _refresh(showError: false);
+    } else if (snapshot.isStale()) {
+      // 缓存超过 24 小时：后台静默更新，成功无感刷新，失败保持缓存零提示。
+      await _refresh(silent: true);
+    }
   }
 
-  Future<void> _copyShareText(GvboardInviteOverview overview) async {
+  /// 拉取最新数据并更新快照与缓存。
+  ///
+  /// [silent] 为 true 时全程无感知（超期缓存的后台更新）；[showError] 为
+  /// true 时失败给出提示（手动刷新）。
+  Future<void> _refresh({bool silent = false, bool showError = false}) async {
+    final controller = ref.read(accountProvider);
+    final api = controller.api;
+    if (api == null || controller.value.isOffline || _refreshActive) return;
+    _refreshActive = true;
+    if (!silent) _refreshing.value = true;
     try {
-      final link = await _ensureLink(overview);
-      final text = inviteShareText(
-        appName: widget.api.config.brand.name,
-        link: link,
+      var overview = await api.invite();
+      final plans = await api.plans();
+      // 站点网址（后端"站点网址"设置）变化频率极低，随快照进缓存；
+      // 拿不到时留空，链接回退到裸邀请码，不阻塞数据刷新。
+      var siteUrl = '';
+      try {
+        siteUrl = await api.siteUrl();
+      } on Object {
+        // 保持空串即可。
+      }
+      // 每次拉到最新数据都检查邀请码；一个都没有时自动补建一个再取一次。
+      if (overview.codes.every((code) => code.code.isEmpty)) {
+        await api.generateInviteCode();
+        overview = await api.invite();
+      }
+      final snapshot = AccountPageSnapshot(
+        overview: overview,
+        plans: plans,
+        savedAt: DateTime.now(),
+        siteUrl: siteUrl,
       );
-      await _copy(text, '邀请文案已复制');
+      _snapshotOssId = api.config.ossId;
+      if (!mounted) return;
+      _snapshot.value = snapshot;
+      _failed.value = false;
+      await AccountPageCache.save(api.config.ossId, snapshot);
     } on Object catch (error) {
-      if (mounted) {
+      // 静默刷新失败保持缓存展示，不给任何提示；手动刷新失败才提示。
+      if (showError && mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
+        ).showSnackBar(SnackBar(content: Text('刷新失败：$error')));
       }
-    }
-  }
-
-  Future<void> _generateNewCode() async {
-    try {
-      final code = await _createCode();
-      if (code.isEmpty) {
-        throw const GvboardApiException('邀请码生成失败，请稍后再试');
-      }
-      await _copy(_linkFor(code), '新邀请码已生成，完整链接已复制');
-    } on Object catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
-      }
-    }
-  }
-
-  Future<void> _showQr(GvboardInviteOverview overview) async {
-    try {
-      final link = await _ensureLink(overview);
-      await dialogs.showQrCode(
-        title: '邀请二维码',
-        data: link,
-        message: '好友扫码即可打开注册页，邀请码会自动填入',
-      );
-    } on Object catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
-      }
-    }
-  }
-
-  void _refreshOverview() {
-    setState(() => _overview = widget.api.invite());
-  }
-
-  Future<void> _loadMoreCommissions() async {
-    if (_loadingMoreCommissions || !_hasMoreCommissions) return;
-    setState(() => _loadingMoreCommissions = true);
-    try {
-      final existing = await _commissions;
-      final nextPage = _commissionPage + 1;
-      final next = await widget.api.commissions(current: nextPage);
-      _commissionPage = nextPage;
-      _hasMoreCommissions = next.length == 20;
-      if (mounted) {
-        setState(() {
-          _commissions = Future.value([...existing, ...next]);
-        });
-      }
-    } on Object catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
+      if (!silent && _snapshot.value == null && mounted) {
+        _failed.value = true;
       }
     } finally {
-      if (mounted) setState(() => _loadingMoreCommissions = false);
+      _refreshActive = false;
+      if (!silent) _refreshing.value = false;
+    }
+  }
+
+  /// 手动补建邀请码后只重取概览，同步快照与缓存。
+  Future<void> _reloadOverview() async {
+    final controller = ref.read(accountProvider);
+    final api = controller.api;
+    if (api == null || controller.value.isOffline) return;
+    try {
+      final overview = await api.invite();
+      final current = _snapshot.value;
+      if (current == null || !mounted) return;
+      final updated = AccountPageSnapshot(
+        overview: overview,
+        plans: current.plans,
+        savedAt: DateTime.now(),
+      );
+      _snapshot.value = updated;
+      await AccountPageCache.save(api.config.ossId, updated);
+    } on Object {
+      // 概览同步失败无感；下次刷新会再次对齐。
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<GvboardInviteOverview>(
-      future: _overview,
-      builder: (context, snapshot) {
-        final overview = snapshot.data;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (overview == null)
-              generateSection(
-                items: [
-                  if (snapshot.hasError)
-                    ListItem(
-                      title: const Text('邀请信息加载失败'),
-                      subtitle: Text('${snapshot.error}'),
-                      trailing: IconButton(
-                        tooltip: '重试',
-                        onPressed: _refreshOverview,
-                        icon: const GlyphIcon(AppGlyphs.refresh),
-                      ),
-                      onTap: _refreshOverview,
-                    )
-                  else
-                    const ListItem(title: Text('正在加载邀请信息…')),
-                ],
-              )
-            else ...[
-              _InviteHero(
-                overview: overview,
-                onInvite: () => _inviteNow(overview),
-                onCopyText: () => _copyShareText(overview),
+    final controller = ref.watch(accountProvider);
+    return AnimatedBuilder(
+      animation: Listenable.merge([
+        controller,
+        _snapshot,
+        _refreshing,
+        _failed,
+      ]),
+      builder: (context, _) {
+        final state = controller.value;
+        final api = controller.api;
+        final media = MediaQuery.of(context);
+        return ColoredBox(
+          color: SurfaceLevel.page.colorOf(context.colorScheme),
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(
+              // 与商店页顶部按钮同款：状态栏高度 + QuickActionsLayout.topPadding。
+              top: media.padding.top + QuickActionsLayout.topPadding,
+              bottom: 16 + context.bottomInset,
+            ),
+            children: [
+              // 邀请与佣金是账号页的第一眼：在线时绝对置顶，离线时整块隐藏。
+              if (api != null && !state.isOffline)
+                _InviteSection(
+                  api: api,
+                  snapshot: _snapshot.value,
+                  failed: _failed.value,
+                  refreshing: _refreshing.value,
+                  onRetry: () => unawaited(_refresh(showError: false)),
+                  onManualRefresh: () => unawaited(_refresh(showError: true)),
+                  onOverviewChanged: _reloadOverview,
+                ),
+              _AccountProfileCard(
+                controller: controller,
+                state: state,
+                onLogout: () => AccountView._logout(ref),
               ),
-              _buildTicker(overview),
-              generateSection(title: '邀请链接', items: _linkItems(overview)),
-              generateSection(title: '佣金概览', items: [_overviewRow(overview)]),
-              generateSection(title: '我的邀请码', items: _codeItems(overview)),
             ],
-            _commissionsSection(),
-          ],
+          ),
         );
       },
+    );
+  }
+}
+
+/// 邀请与佣金：渐变英雄卡、佣金播报、邀请链接卡、三胶囊操作、概览与明细。
+///
+/// 数据来自 [AccountPageSnapshot]（缓存或最新拉取），本组件只负责展示与操作。
+class _InviteSection extends StatelessWidget {
+  const _InviteSection({
+    required this.api,
+    required this.snapshot,
+    required this.failed,
+    required this.refreshing,
+    required this.onRetry,
+    required this.onManualRefresh,
+    required this.onOverviewChanged,
+  });
+
+  final GvboardApi api;
+
+  /// null 表示尚无数据：显示加载行；拉取失败时 [failed] 给出重试行。
+  final AccountPageSnapshot? snapshot;
+  final bool failed;
+
+  /// 手动刷新进行中（英雄卡右上角按钮转圈）。
+  final bool refreshing;
+  final VoidCallback onRetry;
+  final VoidCallback onManualRefresh;
+
+  /// 手动补建邀请码后通知上层同步快照与缓存。
+  final Future<void> Function() onOverviewChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final snapshot = this.snapshot;
+    if (snapshot == null) {
+      return generateSection(
+        items: [
+          if (failed)
+            ListItem(
+              title: const Text('邀请信息加载失败'),
+              subtitle: const Text('点击重试，或稍后再来'),
+              trailing: IconButton(
+                tooltip: '重试',
+                onPressed: onRetry,
+                icon: const GlyphIcon(AppGlyphs.refresh),
+              ),
+              onTap: onRetry,
+            )
+          else
+            const ListItem(title: Text('正在加载邀请信息…')),
+        ],
+      );
+    }
+    final overview = snapshot.overview;
+    final siteUrl = snapshot.siteUrl;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 佣金播报放最顶端：像一条进页即见的"动态公告条"。
+        _buildTicker(snapshot),
+        _InviteHero(
+          overview: overview,
+          commissionLoop: api.config.inviteCommissionLoop,
+          refreshing: refreshing,
+          onInvite: () => _inviteNow(context, overview, siteUrl),
+          onCopyLink: () => _copyLink(context, overview, siteUrl),
+          onRefresh: onManualRefresh,
+        ),
+        _linkSection(context, overview, siteUrl),
+        _actionPills(context, overview, siteUrl),
+        _overviewSection(context, overview),
+      ],
     );
   }
 
   /// 佣金播报：金额来自真实套餐价 × 佣金比例，同一天内播放顺序稳定。
-  Widget _buildTicker(GvboardInviteOverview overview) {
-    return FutureBuilder<List<Map<String, dynamic>>>(
-      future: _plans,
-      builder: (context, snapshot) {
-        final messages = commissionTickerMessages(
-          plans: snapshot.data ?? const [],
-          commissionRate: overview.commissionRate,
-          seed: _todaySeed(),
-        );
-        if (messages.isEmpty) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.only(top: 10, bottom: 6),
-          child: _CommissionTicker(messages: messages),
-        );
-      },
+  Widget _buildTicker(AccountPageSnapshot snapshot) {
+    final overview = snapshot.overview;
+    final messages = commissionTickerMessages(
+      plans: snapshot.plans,
+      commissionRate: overview.commissionRate,
+      seed: _todaySeed(),
+    );
+    if (messages.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      // 顶端位置：上间距交给页面级 padding，只留与英雄卡之间的呼吸感。
+      // 与商店页顶部按钮同款：与下方内容隔 QuickActionsLayout.contentGap。
+      padding: const EdgeInsets.only(bottom: QuickActionsLayout.contentGap),
+      child: _CommissionTicker(messages: messages),
     );
   }
 
-  List<Widget> _linkItems(GvboardInviteOverview overview) {
-    final code = overview.codes
-        .map((entry) => entry.code)
-        .firstWhere((code) => code.isNotEmpty, orElse: () => '');
-    final link = code.isEmpty ? '' : _linkFor(code);
-    return [
-      ListItem(
-        leading: const GlyphIcon(AppGlyphs.link),
-        title: Text(
-          link.isEmpty ? '生成邀请码后自动拼出完整链接' : link,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: const Text('一键复制，好友打开即可注册'),
-        onTap: link.isEmpty
-            ? () => _inviteNow(overview)
-            : () => _copy(link, '邀请链接已复制，快去分享给好友吧'),
-        trailing: link.isEmpty
-            ? null
-            : IconButton(
-                tooltip: '复制邀请链接',
-                onPressed: () => _copy(link, '邀请链接已复制，快去分享给好友吧'),
-                icon: const GlyphIcon(AppGlyphs.copy),
-              ),
-      ),
-      ListItem(
-        leading: const GlyphIcon(AppGlyphs.qrCode),
-        title: const Text('二维码邀请'),
-        subtitle: const Text('好友扫码即可注册，邀请码自动填入'),
-        onTap: () => _showQr(overview),
-      ),
-      ListItem(
-        leading: const GlyphIcon(AppGlyphs.send),
-        title: const Text('复制邀请文案'),
-        subtitle: const Text('复制一条带邀请链接的分享话术'),
-        onTap: () => _copyShareText(overview),
-      ),
-      ListItem(
-        leading: const GlyphIcon(AppGlyphs.add),
-        title: const Text('生成新邀请码'),
-        subtitle: const Text('生成后自动复制新的完整链接'),
-        onTap: () => _generateNewCode(),
-      ),
-    ];
+  String _firstCode(GvboardInviteOverview overview) => overview.codes
+      .map((entry) => entry.code)
+      .firstWhere((code) => code.isNotEmpty, orElse: () => '');
+
+  /// 远程 OSS 的 `invite_url` 模板；留空时回退到后端"站点网址"，再留空则
+  /// 返回裸邀请码。站点网址随快照缓存，命中缓存时不发额外请求。
+  String _linkFor(String code, String siteUrl) => buildInviteLink(
+    template: api.config.inviteUrl,
+    fallbackSiteUrl: siteUrl,
+    code: code,
+  );
+
+  Future<void> _copy(BuildContext context, String text, String message) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
-  Widget _overviewRow(GvboardInviteOverview overview) {
-    return ListItem(
-      leading: const GlyphIcon(AppGlyphs.wallet),
-      title: Text('邀请人数：${overview.invitees}'),
-      subtitle: Text(
-        '佣金比例 ${overview.commissionRate}% · 累计 ¥${AccountView._money(overview.totalCommission)} '
-        '· 可用 ¥${AccountView._money(overview.commissionBalance)} '
-        '· 待确认 ¥${AccountView._money(overview.pendingCommission)}',
-      ),
-    );
+  /// 第一个邀请码；一个都没有时先静默生成一个再同步上层快照。
+  Future<String> _ensureCode(GvboardInviteOverview overview) async {
+    final code = _firstCode(overview);
+    if (code.isNotEmpty) return code;
+    return _createCode();
   }
 
-  List<Widget> _codeItems(GvboardInviteOverview overview) {
-    final codes = overview.codes;
-    return [
-      if (codes.isEmpty)
-        const ListItem(title: Text('暂无可用邀请码，点击“生成新邀请码”创建')),
-      for (final inviteCode in codes)
-        ListItem(
-          leading: const GlyphIcon(AppGlyphs.key),
-          title: Text(inviteCode.code),
-          subtitle: Text('访问 ${inviteCode.views} 次'),
-          onTap: () =>
-              _copy(_linkFor(inviteCode.code), '邀请链接已复制，快去分享给好友吧'),
-          trailing: IconButton(
-            tooltip: '复制邀请链接',
-            onPressed: () =>
-                _copy(_linkFor(inviteCode.code), '邀请链接已复制，快去分享给好友吧'),
-            icon: const GlyphIcon(AppGlyphs.copy),
+  Future<String> _createCode() async {
+    final result = await api.generateInviteCode();
+    final raw = result['code'] ?? result['url'] ?? result['link'];
+    final code = raw == null ? '' : '$raw';
+    await onOverviewChanged();
+    return code;
+  }
+
+  Future<void> _copyLink(
+    BuildContext context,
+    GvboardInviteOverview overview,
+    String siteUrl,
+  ) async {
+    try {
+      final code = await _ensureCode(overview);
+      if (code.isEmpty) {
+        throw const GvboardApiException('邀请码生成失败，请稍后再试');
+      }
+      if (context.mounted) {
+        await _copy(context, _linkFor(code, siteUrl), '邀请链接已复制，快去分享给好友吧');
+      }
+    } on Object catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
+  }
+
+  Future<void> _inviteNow(
+    BuildContext context,
+    GvboardInviteOverview overview,
+    String siteUrl,
+  ) async {
+    try {
+      final code = await _ensureCode(overview);
+      if (code.isEmpty) {
+        throw const GvboardApiException('邀请码生成失败，请稍后再试');
+      }
+      if (context.mounted) {
+        await _copy(context, _linkFor(code, siteUrl), '邀请链接已复制，快去分享给好友吧');
+      }
+    } on Object catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
+  }
+
+  Future<void> _copyShareText(
+    BuildContext context,
+    GvboardInviteOverview overview,
+    String siteUrl,
+  ) async {
+    try {
+      final code = await _ensureCode(overview);
+      if (code.isEmpty) {
+        throw const GvboardApiException('邀请码生成失败，请稍后再试');
+      }
+      final text = inviteShareText(
+        appName: api.config.brand.name,
+        link: _linkFor(code, siteUrl),
+      );
+      if (context.mounted) {
+        await _copy(context, text, '邀请文案已复制');
+      }
+    } on Object catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
+  }
+
+  Future<void> _copyInviteCode(
+    BuildContext context,
+    GvboardInviteOverview overview,
+  ) async {
+    try {
+      final code = await _ensureCode(overview);
+      if (code.isEmpty) {
+        throw const GvboardApiException('邀请码生成失败，请稍后再试');
+      }
+      if (context.mounted) {
+        await _copy(context, code, '邀请码已复制');
+      }
+    } on Object catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
+  }
+
+  Future<void> _showQr(
+    BuildContext context,
+    GvboardInviteOverview overview,
+    String siteUrl,
+  ) async {
+    try {
+      final code = await _ensureCode(overview);
+      if (code.isEmpty) {
+        throw const GvboardApiException('邀请码生成失败，请稍后再试');
+      }
+      await dialogs.showQrCode(
+        title: '邀请二维码',
+        data: _linkFor(code, siteUrl),
+        message: '好友扫码即可打开注册页，邀请码会自动填入',
+      );
+    } on Object catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
+  }
+
+  /// 邀请链接卡：一条完整链接，点行或点复制图标都一键复制。
+  Widget _linkSection(
+    BuildContext context,
+    GvboardInviteOverview overview,
+    String siteUrl,
+  ) {
+    final code = _firstCode(overview);
+    final link = code.isEmpty ? '' : _linkFor(code, siteUrl);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const ListHeader(title: '邀请链接'),
+        CommonCard(
+          shape: AppShape.md,
+          padding: EdgeInsets.zero,
+          onPressed: () => _copyLink(context, overview, siteUrl),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    link.isEmpty ? '生成邀请码后自动拼出完整链接' : link,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.footnote
+                        .of(context)
+                        .copyWith(
+                          color: link.isEmpty
+                              ? context.colorScheme.onSurface.opacity50
+                              : null,
+                        ),
+                  ),
+                ),
+                if (link.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: '复制邀请链接',
+                    onPressed: () => _copyLink(context, overview, siteUrl),
+                    icon: const GlyphIcon(AppGlyphs.copy),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
-    ];
+      ],
+    );
   }
 
-  Widget _commissionsSection() {
-    return FutureBuilder<List<GvboardCommissionEntry>>(
-      future: _commissions,
-      builder: (context, snapshot) {
-        final entries = snapshot.data ?? const [];
-        return generateSection(
-          title: '佣金明细（${entries.length}）',
-          items: [
-            for (final entry in entries)
-              ListItem(
-                title: Text(entry.tradeNo),
-                subtitle: Text(
-                  '订单 ¥${AccountView._money(entry.orderAmount)} · ${DateTime.fromMillisecondsSinceEpoch(entry.createdAt * 1000)}',
-                ),
-                trailing: Text('+¥${AccountView._money(entry.amount)}'),
+  /// 三个等宽胶囊：二维码 / 复制文案 / 复制邀请码。
+  Widget _actionPills(
+    BuildContext context,
+    GvboardInviteOverview overview,
+    String siteUrl,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          _pill(context, '二维码', () => _showQr(context, overview, siteUrl)),
+          const SizedBox(width: 10),
+          _pill(
+            context,
+            '复制文案',
+            () => _copyShareText(context, overview, siteUrl),
+          ),
+          const SizedBox(width: 10),
+          _pill(context, '复制邀请码', () => _copyInviteCode(context, overview)),
+        ],
+      ),
+    );
+  }
+
+  Widget _pill(
+    BuildContext context,
+    String label,
+    Future<void> Function() onPressed,
+  ) {
+    final colorScheme = context.colorScheme;
+    return Expanded(
+      child: Material(
+        color: colorScheme.surfaceContainerHigh,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: AppRadius.full,
+          side: BorderSide(color: colorScheme.outlineVariant),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => onPressed(),
+          child: SizedBox(
+            height: 40,
+            child: Center(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.footnote.of(context, emphasized: true),
               ),
-            if (entries.isNotEmpty && _hasMoreCommissions)
-              ListItem(
-                title: Text(_loadingMoreCommissions ? '正在加载…' : '加载更多佣金明细'),
-                onTap: _loadingMoreCommissions ? null : _loadMoreCommissions,
-              ),
-            if (snapshot.hasError)
-              ListItem(title: Text('佣金明细加载失败：${snapshot.error}')),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 佣金概览卡：2×2 四格（可用/待确认/累计/比例），底部入口打开佣金明细。
+  Widget _overviewSection(
+    BuildContext context,
+    GvboardInviteOverview overview,
+  ) {
+    final colorScheme = context.colorScheme;
+    Widget cell(String label, String value, [Color? color]) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: AppTextStyle.caption1
+                  .of(context)
+                  .copyWith(color: colorScheme.onSurface.opacity50),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyle.title3
+                  .of(context, emphasized: true)
+                  .copyWith(color: color ?? colorScheme.onSurface),
+            ),
           ],
-        );
-      },
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const ListHeader(title: '佣金概览'),
+        CommonCard(
+          shape: AppShape.md,
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              IntrinsicHeight(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: cell(
+                        '可用佣金',
+                        '¥${AccountView._money(overview.commissionBalance)}',
+                        colorScheme.success,
+                      ),
+                    ),
+                    const VerticalDivider(width: 1, indent: 8, endIndent: 8),
+                    Expanded(
+                      child: cell(
+                        '待确认佣金',
+                        '¥${AccountView._money(overview.pendingCommission)}',
+                        colorScheme.warning,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1, indent: 16, endIndent: 16),
+              IntrinsicHeight(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: cell(
+                        '累计佣金',
+                        '¥${AccountView._money(overview.totalCommission)}',
+                      ),
+                    ),
+                    const VerticalDivider(width: 1, indent: 8, endIndent: 8),
+                    Expanded(
+                      child: cell(
+                        '佣金比例',
+                        '${overview.commissionRate}%',
+                        colorScheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1, indent: 16, endIndent: 16),
+              InkWell(
+                onTap: () => unawaited(_showCommissionSheet(context)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      Text(
+                        '查看佣金明细',
+                        style: AppTextStyle.footnote
+                            .of(context, emphasized: true)
+                            .copyWith(color: colorScheme.primary),
+                      ),
+                      GlyphIcon(
+                        AppGlyphs.chevronForward,
+                        color: colorScheme.primary,
+                        size: 14,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 佣金明细收进底部弹层：分页加载，不再占用页面长度。
+  Future<void> _showCommissionSheet(BuildContext context) async {
+    await showFormSheet<void>(
+      context: context,
+      builder: (sheetContext) => _CommissionDetailSheet(api: api),
     );
   }
 
@@ -555,23 +784,140 @@ class _InviteSectionState extends State<_InviteSection> {
   }
 }
 
+/// 佣金明细弹层：按页拉取，到底自动出现“加载更多”。
+class _CommissionDetailSheet extends StatefulWidget {
+  const _CommissionDetailSheet({required this.api});
+
+  final GvboardApi api;
+
+  @override
+  State<_CommissionDetailSheet> createState() => _CommissionDetailSheetState();
+}
+
+class _CommissionDetailSheetState extends State<_CommissionDetailSheet> {
+  static const _pageSize = 20;
+
+  late Future<List<GvboardCommissionEntry>> _future;
+  var _page = 1;
+  var _loadingMore = false;
+  var _hasMore = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _fetch(1);
+  }
+
+  Future<List<GvboardCommissionEntry>> _fetch(int page) async {
+    final entries = await widget.api.commissions(current: page);
+    _hasMore = entries.length == _pageSize;
+    return entries;
+  }
+
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final existing = await _future;
+      final next = await _fetch(_page + 1);
+      _page += 1;
+      if (mounted) {
+        setState(() => _future = Future.value([...existing, ...next]));
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return CommonScaffold(
+      title: '佣金明细',
+      body: ListView(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 16,
+        ).copyWith(top: 16, bottom: 16 + context.bottomInset),
+        children: [
+          FutureBuilder<List<GvboardCommissionEntry>>(
+            future: _future,
+            builder: (context, snapshot) {
+              final entries = snapshot.data ?? const <GvboardCommissionEntry>[];
+              return generateSection(
+                items: [
+                  if (snapshot.hasError)
+                    ListItem(title: Text('佣金明细加载失败：${snapshot.error}')),
+                  if (entries.isEmpty &&
+                      !snapshot.hasError &&
+                      snapshot.connectionState != ConnectionState.waiting)
+                    const ListItem(title: Text('暂无佣金明细')),
+                  for (final entry in entries)
+                    ListItem(
+                      title: Text(entry.tradeNo),
+                      subtitle: Text(
+                        '订单 ¥${AccountView._money(entry.orderAmount)} · ${DateTime.fromMillisecondsSinceEpoch(entry.createdAt * 1000)}',
+                      ),
+                      trailing: Text(
+                        '+¥${AccountView._money(entry.amount)}',
+                        style: context.listTitleStyle.copyWith(
+                          color: context.colorScheme.success,
+                        ),
+                      ),
+                    ),
+                  if (entries.isNotEmpty && _hasMore)
+                    ListItem(
+                      title: Text(_loadingMore ? '正在加载…' : '加载更多佣金明细'),
+                      onTap: _loadingMore ? null : _loadMore,
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 渐变英雄卡：邀请页的第一眼。配色为固定品牌紫，白字在深浅两种主题下都成立。
 class _InviteHero extends StatelessWidget {
   const _InviteHero({
     required this.overview,
+    required this.commissionLoop,
+    required this.refreshing,
     required this.onInvite,
-    required this.onCopyText,
+    required this.onCopyLink,
+    required this.onRefresh,
   });
 
   final GvboardInviteOverview overview;
+
+  /// 远程 OSS 的返佣模式：true=循环返佣，false=首单返佣，null=默认文案。
+  final bool? commissionLoop;
+
+  /// 手动刷新进行中：右上角按钮变为转圈。
+  final bool refreshing;
   final Future<void> Function() onInvite;
-  final Future<void> Function() onCopyText;
+  final Future<void> Function() onCopyLink;
+  final VoidCallback onRefresh;
 
   static const _gradientColors = [Color(0xFF6D5BF6), Color(0xFFA855F7)];
 
   @override
   Widget build(BuildContext context) {
     final rate = overview.commissionRate;
+    final subtitle = rate > 0
+        ? switch (commissionLoop) {
+            true => '好友注册后，从好友的每一单消费中获得 $rate% 佣金',
+            false => '好友注册后，从好友的首单消费中获得 $rate% 佣金',
+            _ => '好友注册后，你获得 $rate% 佣金',
+          }
+        : '邀请好友，一起畅联世界';
     return Material(
       color: Colors.transparent,
       shape: AppShape.lg,
@@ -634,11 +980,14 @@ class _InviteHero extends StatelessWidget {
                               .copyWith(color: Colors.white),
                         ),
                       ),
+                      _refreshButton(),
                     ],
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    rate > 0 ? '好友注册消费后，你获得 $rate% 佣金' : '邀请好友，一起畅联世界',
+                    subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.footnote
                         .of(context)
                         .copyWith(color: Colors.white.opacity80),
@@ -680,9 +1029,9 @@ class _InviteHero extends StatelessWidget {
                       Expanded(
                         child: _button(
                           context,
-                          label: '复制文案',
+                          label: '复制链接',
                           filled: false,
-                          onPressed: () => onCopyText(),
+                          onPressed: () => onCopyLink(),
                         ),
                       ),
                     ],
@@ -693,6 +1042,24 @@ class _InviteHero extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  /// 右上角的手动刷新：主动拉取最新数据；进行中显示转圈。
+  Widget _refreshButton() {
+    if (refreshing) {
+      return const SizedBox(
+        width: 32,
+        height: 32,
+        child: Center(
+          child: CommonCircleLoading(size: 16, color: Colors.white),
+        ),
+      );
+    }
+    return IconButton(
+      tooltip: '更新邀请数据',
+      onPressed: onRefresh,
+      icon: const GlyphIcon(AppGlyphs.refresh, color: Colors.white, size: 18),
     );
   }
 
@@ -708,9 +1075,7 @@ class _InviteHero extends StatelessWidget {
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: AppTextStyle.caption1
-            .of(context)
-            .copyWith(color: Colors.white),
+        style: AppTextStyle.caption1.of(context).copyWith(color: Colors.white),
       ),
     );
   }
@@ -742,9 +1107,7 @@ class _InviteHero extends StatelessWidget {
               style: AppTextStyle.subheadline
                   .of(context, emphasized: true)
                   .copyWith(
-                    color: filled
-                        ? const Color(0xFF17171C)
-                        : Colors.white,
+                    color: filled ? const Color(0xFF17171C) : Colors.white,
                   ),
             ),
           ),
@@ -770,8 +1133,10 @@ class _CommissionTickerState extends State<_CommissionTicker>
   static const _speed = 45.0;
   static const _gap = 48.0;
 
-  late final AnimationController _controller =
-      AnimationController(vsync: this, duration: const Duration(seconds: 24));
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 24),
+  );
 
   late TextStyle _baseStyle;
   late TextScaler _scaler;
@@ -933,228 +1298,276 @@ class _CommissionTickerState extends State<_CommissionTicker>
   }
 }
 
-class _SubscriptionsSection extends StatefulWidget {
-  const _SubscriptionsSection({required this.controller, required this.online});
-
-  final AccountController controller;
-  final bool online;
-
-  @override
-  State<_SubscriptionsSection> createState() => _SubscriptionsSectionState();
-}
-
-class _DeferredSection extends StatefulWidget {
-  const _DeferredSection({
-    required this.title,
-    required this.glyph,
-    required this.child,
+/// 账户卡片：邮箱 + 在线状态 + 余额 + 统计，以及并入了原先分散在页面各处的
+/// 操作（刷新订阅/重置订阅链接/发起工单/修改密码/退出登录）。
+class _AccountProfileCard extends StatefulWidget {
+  const _AccountProfileCard({
+    required this.controller,
+    required this.state,
+    required this.onLogout,
   });
 
-  final String title;
-  final Glyph glyph;
-  final Widget child;
-
-  @override
-  State<_DeferredSection> createState() => _DeferredSectionState();
-}
-
-class _DeferredSectionState extends State<_DeferredSection> {
-  bool _expanded = false;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      generateSection(
-        items: [
-          ListItem(
-            leading: GlyphIcon(widget.glyph),
-            title: Text(widget.title),
-            trailing: GlyphIcon(
-              _expanded ? AppGlyphs.chevronUp : AppGlyphs.chevronDown,
-            ),
-            onTap: () => setState(() => _expanded = !_expanded),
-          ),
-        ],
-      ),
-      if (_expanded) widget.child,
-    ],
-  );
-}
-
-class _UserStatSection extends StatefulWidget {
-  const _UserStatSection({required this.controller});
-
   final AccountController controller;
+  final AccountState state;
+  final Future<void> Function() onLogout;
 
   @override
-  State<_UserStatSection> createState() => _UserStatSectionState();
+  State<_AccountProfileCard> createState() => _AccountProfileCardState();
 }
 
-class _UserStatSectionState extends State<_UserStatSection> {
-  late Future<GvboardUserStat> _future;
+class _AccountProfileCardState extends State<_AccountProfileCard> {
+  /// 统计仅在登录时拉取；失败时静默降级为只显示可管理订阅数。
+  Future<GvboardUserStat>? _stat;
 
   @override
   void initState() {
     super.initState();
-    _future = widget.controller.dashboardStat();
+    if (widget.state.user != null && widget.controller.api != null) {
+      _stat = widget.controller.dashboardStat();
+    }
   }
+
+  bool get _online => widget.controller.api != null && !widget.state.isOffline;
 
   @override
   Widget build(BuildContext context) {
+    final user = widget.state.user;
+    final colorScheme = context.colorScheme;
+    final email = user?.email ?? '未获取账号信息';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const ListHeader(title: '账户'),
+        CommonCard(
+          shape: AppShape.md,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  _avatar(context, email, named: user != null),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            email,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyle.subheadline.of(
+                              context,
+                              emphasized: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: ShapeDecoration(
+                            color: widget.state.isOffline
+                                ? colorScheme.warning
+                                : colorScheme.success,
+                            shape: AppShape.circle,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (user != null) ...[
+                    const SizedBox(width: 12),
+                    Text(
+                      '余额',
+                      style: AppTextStyle.caption1
+                          .of(context)
+                          .copyWith(color: colorScheme.onSurface.opacity50),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '¥${AccountView._money(user.balance)}',
+                      style: AppTextStyle.subheadline.of(
+                        context,
+                        emphasized: true,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              if (user != null) ...[
+                const SizedBox(height: 8),
+                _statLine(context, user),
+              ],
+              const SizedBox(height: 12),
+              Divider(
+                height: 1,
+                thickness: 1,
+                color: colorScheme.onSurface.opacity12,
+              ),
+              _actions(context),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _avatar(BuildContext context, String email, {required bool named}) {
+    final colorScheme = context.colorScheme;
+    final letter = named && email.isNotEmpty ? email[0].toUpperCase() : null;
+    return Container(
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: ShapeDecoration(
+        color: colorScheme.primary.opacity16,
+        shape: AppShape.circle,
+      ),
+      child: letter != null
+          ? Text(
+              letter,
+              style: AppTextStyle.headline
+                  .of(context, emphasized: true)
+                  .copyWith(color: colorScheme.primary),
+            )
+          : GlyphIcon(AppGlyphs.account, color: colorScheme.primary),
+    );
+  }
+
+  Widget _statLine(BuildContext context, GvboardUserInfo user) {
     return FutureBuilder<GvboardUserStat>(
-      future: _future,
+      future: _stat,
       builder: (context, snapshot) {
         final stat = snapshot.data;
-        if (stat == null) return const SizedBox.shrink();
-        return ListItem(
-          leading: const GlyphIcon(AppGlyphs.target),
-          title: Text('邀请 ${stat.invitees} 人'),
-          subtitle: Text(
-            '待支付订单 ${stat.pendingOrders} · 未关闭工单 ${stat.openTickets}',
-          ),
+        var text = '可管理订阅 ${user.subscriptionLimit}';
+        if (stat != null) {
+          text += '　·　待支付订单 ${stat.pendingOrders}　·　未关闭工单 ${stat.openTickets}';
+        }
+        return Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyle.footnote
+              .of(context)
+              .copyWith(color: context.colorScheme.onSurface.opacity50),
         );
       },
     );
   }
-}
 
-class _SubscriptionsSectionState extends State<_SubscriptionsSection> {
-  late Future<List<GvboardSubscription>> _future;
-
-  @override
-  void initState() {
-    super.initState();
-    _future = widget.controller.fetchSubscriptions();
-  }
-
-  Future<void> _refresh() async {
-    setState(() {
-      _future = widget.controller.fetchSubscriptions();
-    });
-    await _future;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<AccountState>(
-      valueListenable: widget.controller,
-      builder: (context, _, _) => FutureBuilder<List<GvboardSubscription>>(
-        future: _future,
-        builder: (context, snapshot) {
-          final subscriptions =
-              snapshot.data ?? widget.controller.subscriptions;
-          if (snapshot.connectionState != ConnectionState.done &&
-              subscriptions.isEmpty) {
-            return const ListItem(
-              leading: GlyphIcon(AppGlyphs.profiles),
-              title: Text('正在加载订阅…'),
-            );
-          }
-          return generateGroup([
-            if (subscriptions.isNotEmpty)
-              ListItem(
-                leading: const GlyphIcon(AppGlyphs.receipt),
-                title: Text(
-                  '当前：${widget.controller.selectedSubscription?.name ?? '未选择'}',
+  Widget _actions(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final online = _online;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: QuickActionButton(
+                  label: '刷新订阅',
+                  glyph: AppGlyphs.refresh,
+                  onTap: online ? _refreshSubscriptions : null,
                 ),
               ),
-            if (subscriptions.isEmpty) const ListItem(title: Text('暂无订阅信息')),
-            for (final subscription in subscriptions)
-              ListItem(
-                title: Text(subscription.name),
-                subtitle: Text(_summary(subscription)),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (widget.controller.selectedSubscription?.id ==
-                        subscription.id)
-                      const SelectionBadge(),
-                    IconButton(
-                      tooltip: '订阅详情',
-                      onPressed: () => _showDetails(subscription),
-                      icon: const GlyphIcon(AppGlyphs.info),
-                    ),
-                    if (widget.online)
-                      IconButton(
-                        tooltip: '重置订阅链接',
-                        onPressed: () => _reset(subscription),
-                        icon: const GlyphIcon(AppGlyphs.reset),
-                      ),
-                  ],
+              const SizedBox(width: 10),
+              Expanded(
+                child: QuickActionButton(
+                  label: '重置链接',
+                  glyph: AppGlyphs.reset,
+                  onTap: online ? _resetSubscriptionLink : null,
                 ),
-                onTap: widget.online
-                    ? () =>
-                          widget.controller.selectSubscription(subscription.id)
-                    : null,
               ),
-            ListItem(
-              leading: const GlyphIcon(AppGlyphs.refresh),
-              title: const Text('刷新订阅'),
-              onTap: widget.online ? _refresh : null,
-            ),
-          ]);
-        },
+              const SizedBox(width: 10),
+              Expanded(
+                child: QuickActionButton(
+                  label: '发起工单',
+                  glyph: AppGlyphs.compose,
+                  onTap: _createTicket,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: QuickActionButton(
+                  label: '修改密码',
+                  glyph: AppGlyphs.password,
+                  onTap: online
+                      ? () => unawaited(
+                          AccountView._changePassword(
+                            context,
+                            widget.controller,
+                          ),
+                        )
+                      : null,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: QuickActionButton(
+                  label: '退出登录',
+                  glyph: AppGlyphs.logout,
+                  foreground: colorScheme.error,
+                  onTap: () => unawaited(_confirmLogout(context)),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
-  String _summary(GvboardSubscription item) {
-    final status = item.banned
-        ? '已停用'
-        : item.isExpired
-        ? '已过期'
-        : item.expiredAt == null
-        ? '长期有效'
-        : '到期：${DateTime.fromMillisecondsSinceEpoch(item.expiredAt! * 1000)}';
-    final used = item.upload + item.download;
-    return '$status\n上行 ${_bytes(item.upload)} · 下行 ${_bytes(item.download)}\n已用 ${_bytes(used)} / ${_bytes(item.transferEnable)} · 在线设备 ${item.aliveIp}/${item.deviceLimit ?? '不限'}';
-  }
-
-  String _bytes(int value) {
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    var amount = value.toDouble();
-    var unit = 0;
-    while (amount >= 1024 && unit < units.length - 1) {
-      amount /= 1024;
-      unit++;
-    }
-    return '${amount.toStringAsFixed(unit == 0 ? 0 : 1)} ${units[unit]}';
-  }
-
-  Future<void> _showDetails(GvboardSubscription subscription) async {
-    late final GvboardSubscription detail;
+  Future<void> _refreshSubscriptions() async {
     try {
-      detail = widget.online
-          ? await widget.controller.fetchSubscription(subscription.id) ??
-                subscription
-          : subscription;
+      await widget.controller.fetchSubscriptions();
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('订阅已刷新')));
+      }
     } on Object catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('$error')));
       }
+    }
+  }
+
+  /// 重置当前选中订阅的链接；没有订阅时先拉取，再退而选第一个。
+  Future<void> _resetSubscriptionLink() async {
+    final controller = widget.controller;
+    var subscriptions = controller.subscriptions;
+    if (subscriptions.isEmpty) {
+      try {
+        subscriptions = await controller.fetchSubscriptions();
+      } on Object catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('$error')));
+        }
+        return;
+      }
+    }
+    final target =
+        controller.selectedSubscription ??
+        (subscriptions.isEmpty ? null : subscriptions.first);
+    if (target == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('暂无可用订阅')));
+      }
       return;
     }
     if (!mounted) return;
-    await dialogs.showCommonDialog(
-      context: context,
-      child: Builder(
-        builder: (context) => CommonDialog(
-          title: detail.name,
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('关闭'),
-            ),
-          ],
-          child: Text(_summary(detail)),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _reset(GvboardSubscription subscription) async {
     final confirmed = await dialogs.showCommonDialog<bool>(
       context: context,
       child: Builder(
@@ -1175,10 +1588,9 @@ class _SubscriptionsSectionState extends State<_SubscriptionsSection> {
         ),
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
     try {
-      await widget.controller.resetSubscriptionSecurity(subscription.id);
-      await _refresh();
+      await controller.resetSubscriptionSecurity(target.id);
       if (mounted) {
         ScaffoldMessenger.of(
           context,
@@ -1190,6 +1602,41 @@ class _SubscriptionsSectionState extends State<_SubscriptionsSection> {
           context,
         ).showSnackBar(SnackBar(content: Text('$error')));
       }
+    }
+  }
+
+  /// 工单对接暂未实现：先占位提示。
+  Future<void> _createTicket() async {
+    if (mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('工单功能即将上线，敬请期待')));
+    }
+  }
+
+  Future<void> _confirmLogout(BuildContext context) async {
+    final confirmed = await dialogs.showCommonDialog<bool>(
+      context: context,
+      child: Builder(
+        builder: (context) => CommonDialog(
+          title: '退出登录？',
+          destructive: true,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('退出'),
+            ),
+          ],
+          child: const Text('退出后需要重新登录才能继续使用。'),
+        ),
+      ),
+    );
+    if (confirmed == true) {
+      await widget.onLogout();
     }
   }
 }

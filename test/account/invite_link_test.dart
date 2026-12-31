@@ -1,6 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gvboard/account/account_cache.dart';
 import 'package:gvboard/account/invite_link.dart';
+import 'package:gvboard/gvboard/gvboard.dart';
 import 'package:gvboard/oss/oss.dart';
+
+import '../helpers/preferences.dart';
 
 void main() {
   group('buildInviteLink', () {
@@ -8,7 +12,7 @@ void main() {
       expect(
         buildInviteLink(
           template: 'https://www.example.com/#/register?code={code}',
-          fallbackOrigin: 'https://panel.example.com',
+          fallbackSiteUrl: 'https://panel.example.com',
           code: 'mksU915x',
         ),
         'https://www.example.com/#/register?code=mksU915x',
@@ -19,18 +23,18 @@ void main() {
       expect(
         buildInviteLink(
           template: 'https://www.example.com/#/register?code=',
-          fallbackOrigin: 'https://panel.example.com',
+          fallbackSiteUrl: 'https://panel.example.com',
           code: 'mksU915x',
         ),
         'https://www.example.com/#/register?code=mksU915x',
       );
     });
 
-    test('模板留空时回退到面板同源注册页', () {
+    test('模板留空时回退到后端站点网址（与 Web 端拼法一致）', () {
       expect(
         buildInviteLink(
           template: '',
-          fallbackOrigin: 'https://panel.example.com',
+          fallbackSiteUrl: 'https://panel.example.com',
           code: 'mksU915x',
         ),
         'https://panel.example.com/#/register?code=mksU915x',
@@ -39,8 +43,30 @@ void main() {
 
     test('模板与回退源都为空时返回裸邀请码', () {
       expect(
-        buildInviteLink(template: '', fallbackOrigin: '', code: 'mksU915x'),
+        buildInviteLink(template: '', fallbackSiteUrl: '', code: 'mksU915x'),
         'mksU915x',
+      );
+    });
+
+    test('模板留空时回退到后端站点网址', () {
+      expect(
+        buildInviteLink(
+          template: '',
+          fallbackSiteUrl: 'https://panel.example.com',
+          code: 'mksU915x',
+        ),
+        'https://panel.example.com/#/register?code=mksU915x',
+      );
+    });
+
+    test('站点网址末尾多余斜杠会被规整', () {
+      expect(
+        buildInviteLink(
+          template: '',
+          fallbackSiteUrl: 'https://panel.example.com///',
+          code: 'mksU915x',
+        ),
+        'https://panel.example.com/#/register?code=mksU915x',
       );
     });
 
@@ -48,7 +74,7 @@ void main() {
       expect(
         buildInviteLink(
           template: 'https://www.example.com/#/register?code=',
-          fallbackOrigin: '',
+          fallbackSiteUrl: '',
           code: 'a/b c',
         ),
         'https://www.example.com/#/register?code=a%2Fb%20c',
@@ -59,7 +85,7 @@ void main() {
       expect(
         buildInviteLink(
           template: 'https://www.example.com/#/register?code=',
-          fallbackOrigin: 'https://panel.example.com',
+          fallbackSiteUrl: 'https://panel.example.com',
           code: '  ',
         ),
         '',
@@ -93,15 +119,12 @@ void main() {
       );
       expect(messages, hasLength(60));
       const allowed = {'3.00', '6.00', '9.00', '90.00'};
-      for (final message
-          in messages.where((message) => message.contains('刚刚获得'))) {
+      for (final message in messages.where(
+        (message) => message.contains('获得了'),
+      )) {
         final match = RegExp(r'¥([\d.]+) 佣金').firstMatch(message);
         expect(match, isNotNull, reason: message);
-        expect(
-          allowed.contains(match!.group(1)),
-          isTrue,
-          reason: message,
-        );
+        expect(allowed.contains(match!.group(1)), isTrue, reason: message);
       }
     });
 
@@ -149,15 +172,10 @@ void main() {
       );
       final emailPattern = RegExp(
         r'^(1\d{2}\*{4}\d{4}|[a-z0-9]{2,3}\*\*\*[a-z0-9]{2,4})'
-        r'@(qq|163|gmail|outlook|126|foxmail)\.com 刚刚获得',
+        r'@(qq|163|gmail|outlook|126|foxmail)\.com 获得了',
       );
-      final countPattern = RegExp(r'^今日已有 \d{2,3} 位用户获得佣金$');
       for (final message in messages) {
-        expect(
-          emailPattern.hasMatch(message) || countPattern.hasMatch(message),
-          isTrue,
-          reason: message,
-        );
+        expect(emailPattern.hasMatch(message), isTrue, reason: message);
       }
     });
   });
@@ -177,7 +195,10 @@ void main() {
       final config = OssConfig.fromJson(
         configJson('https://www.example.com/#/register?code={code}'),
       );
-      expect(config.inviteUrl, 'https://www.example.com/#/register?code={code}');
+      expect(
+        config.inviteUrl,
+        'https://www.example.com/#/register?code={code}',
+      );
       config.validate(requireApi: true);
     });
 
@@ -211,5 +232,93 @@ void main() {
     );
     expect(text, contains('GVBoard'));
     expect(text, contains('https://www.example.com/#/register?code=mksU915x'));
+  });
+
+  group('OSS invite_commission_loop', () {
+    Map<String, dynamic> configJson([Object? loop]) => {
+      'oss_id': 'test',
+      'brand': {'name': 'A'},
+      'website_url': 'https://www.example.com',
+      'apis': [
+        {'id': 'a', 'base_url': 'https://api.example.com'},
+      ],
+      'invite_commission_loop': ?loop,
+    };
+
+    test('true 表示循环返佣', () {
+      expect(OssConfig.fromJson(configJson(true)).inviteCommissionLoop, isTrue);
+    });
+
+    test('false 表示首单返佣', () {
+      expect(
+        OssConfig.fromJson(configJson(false)).inviteCommissionLoop,
+        isFalse,
+      );
+    });
+
+    test('缺省为 null，走默认文案', () {
+      final config = OssConfig.fromJson(configJson());
+      expect(config.inviteCommissionLoop, isNull);
+      config.validate(requireApi: true);
+    });
+  });
+
+  group('账号页缓存', () {
+    AccountPageSnapshot snapshot({DateTime? savedAt}) => AccountPageSnapshot(
+      overview: GvboardInviteOverview.fromJson(const {
+        'codes': [
+          {'code': 'DEMO1234', 'pv': 5},
+        ],
+        'stat': {
+          'invitees': 3,
+          'total_commission': 1234,
+          'pending_commission': 120,
+          'commission_rate': 30,
+          'commission_balance': 800,
+        },
+      }),
+      plans: const [
+        {'id': 1, 'name': '体验套餐', 'month_price': 1250},
+      ],
+      savedAt: savedAt ?? DateTime(2026, 12, 31, 12),
+      siteUrl: 'https://site.example.com',
+    );
+
+    test('快照序列化后可完整还原', () {
+      final restored = AccountPageSnapshot.fromJson(snapshot().toJson());
+      expect(restored, isNotNull);
+      expect(restored!.overview.toJson(), snapshot().overview.toJson());
+      expect(restored.plans, snapshot().plans);
+      expect(restored.savedAt, snapshot().savedAt);
+      expect(restored.siteUrl, 'https://site.example.com');
+    });
+
+    test('损坏的缓存解析为 null，按无缓存处理', () {
+      expect(AccountPageSnapshot.fromJson(const {}), isNull);
+      expect(AccountPageSnapshot.fromJson({'plans': 'bad'}), isNull);
+    });
+
+    test('24 小时内不算过期，超过即过期', () {
+      final saved = snapshot().savedAt;
+      final fresh = snapshot(savedAt: saved);
+      expect(fresh.isStale(now: saved.add(const Duration(hours: 23))), isFalse);
+      expect(fresh.isStale(now: saved.add(const Duration(hours: 24))), isTrue);
+    });
+
+    test('按面板 ID 读写缓存', () async {
+      await mockPreferences();
+      await AccountPageCache.save('panel-a', snapshot());
+      expect(await AccountPageCache.load('panel-a'), isNotNull);
+      expect(await AccountPageCache.load('panel-b'), isNull);
+      final loaded = await AccountPageCache.load('panel-a');
+      expect(loaded!.overview.toJson(), snapshot().overview.toJson());
+      expect(loaded.plans.first['name'], '体验套餐');
+    });
+
+    test('空面板 ID 不读写', () async {
+      await mockPreferences();
+      await AccountPageCache.save('', snapshot());
+      expect(await AccountPageCache.load(''), isNull);
+    });
   });
 }

@@ -152,6 +152,19 @@ class GvboardApi {
     );
   }
 
+  /// 后端管理端"站点网址"（站点设置 app_url，经公开接口 /site 下发）。
+  /// 未填写时返回空串；拿不到时由调用方回退（裸邀请码），不阻塞业务。
+  Future<String> siteUrl() async {
+    final site = await _request<Map<String, dynamic>>(
+      '/site',
+      method: 'GET',
+      authenticated: false,
+    );
+    final info = site['site'];
+    final url = info is Map ? info['url'] : null;
+    return url is String ? url.trim() : '';
+  }
+
   void selectApi(String? id) {
     if (id == null) return;
     final index = config.apis.indexWhere((api) => api.id == id);

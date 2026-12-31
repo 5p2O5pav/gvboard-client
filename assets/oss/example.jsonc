@@ -15,6 +15,12 @@
   // 留空时使用面板站点（API 同源）的 #/register?code= 注册页。
   "invite_url": "https://www.example.com/#/register?code=",
 
+  // 是否循环返佣（可选），对应后台"佣金仅首次发放"开关的反义：
+  //   true  = 循环返佣，邀请卡显示"从好友的每一单消费中获得 xx% 佣金"
+  //   false = 首单返佣，邀请卡显示"从好友的首单消费中获得 xx% 佣金"
+  // 不写或写 null = 显示默认文案"好友注册后，你获得 xx% 佣金"。
+  "invite_commission_loop": true,
+
   "brand": {
     // 完整品牌名称，用于空间足够的页面。
     "name": "My Client",
