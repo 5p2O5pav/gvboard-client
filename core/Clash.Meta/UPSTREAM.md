@@ -45,3 +45,5 @@ go test ./...
 2027-01-01：重写 AnyTLS 客户端会话调度（`transport/anytls/session`）。共享读循环只做帧解析与非阻塞入队；每条流使用有界接收队列，所有上行帧和心跳/SYNACK/FIN 统一进入会话级有界发送队列，由唯一写协程负责输出和 padding 计数。新增单流/单会话/发送队列/全局缓冲预算限制与全局压力下慢流淘汰；SYNACK 超时只关闭当前流；修复空闲会话池在仍有活跃流时入池和重复入池；UoT 改为按数据报有界排队，满时只丢包不断流。帧格式、握手、padding 规则和心跳协议保持不变。
 
 2027-01-01：客户端新增 AnyTLS 多路复用，顶层配置 `anytls-multiplex` 默认开启，`anytls-multiplex-max-streams` 默认 16。优先将新流复用到未达到软上限的活跃会话，达到软上限后新建会话；单代理可用 `multiplex`、`multiplex-max-streams` 覆盖，`disable-reuse: true` 时禁用多路复用。
+
+2027-01-02：AnyTLS 客户端缓存服务端下发的填充方案。按 `server:port + sha256(password)` 生成 key，持久化到内核 HomeDir 下的 `anytls-padding-cache.json`；启动/创建客户端时优先使用上次缓存的方案，收到服务端 `cmdUpdatePaddingScheme` 并校验成功后同步写回缓存。缓存文件损坏、条目非法或缺失时回退默认方案；服务端方案变化时仍通过协议 md5 校验自动刷新缓存。

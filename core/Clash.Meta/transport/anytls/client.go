@@ -5,10 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"net"
+	"path/filepath"
 	"sync/atomic"
 	"time"
 
 	"github.com/metacubex/mihomo/common/buf"
+	"github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/transport/anytls/padding"
 	"github.com/metacubex/mihomo/transport/anytls/session"
 	"github.com/metacubex/mihomo/transport/vmess"
@@ -17,6 +20,8 @@ import (
 	N "github.com/metacubex/sing/common/network"
 	"github.com/metacubex/sing/common/uot"
 )
+
+const paddingCacheFileName = "anytls-padding-cache.json"
 
 type ClientConfig struct {
 	Password                 string
@@ -55,8 +60,21 @@ func NewClient(ctx context.Context, config ClientConfig) *Client {
 		dialer:         config.Dialer,
 		server:         config.Server,
 	}
-	// Initialize the padding state of this client
-	padding.UpdatePaddingScheme(padding.DefaultPaddingScheme, &c.padding)
+	// Initialize the padding state of this client. Prefer the scheme cached
+	// from the previous run; the server will push a new one if it changed.
+	cacheKey := padding.CacheKey(config.Server.String(), pw[:])
+	cachePath := ""
+	if home := constant.Path.HomeDir(); home != "" {
+		cachePath = filepath.Join(home, paddingCacheFileName)
+	}
+	if cachePath != "" {
+		if raw := padding.LoadCachedScheme(cachePath, cacheKey); len(raw) > 0 {
+			padding.UpdatePaddingScheme(raw, &c.padding)
+		}
+	}
+	if c.padding.Load() == nil {
+		padding.UpdatePaddingScheme(padding.DefaultPaddingScheme, &c.padding)
+	}
 	limits := session.Limits{
 		MaxStreamsPerSession:    config.MaxStreamsPerSession,
 		MaxStreamQueueBytes:     config.MaxStreamQueueBytes,
@@ -66,6 +84,13 @@ func NewClient(ctx context.Context, config ClientConfig) *Client {
 		GlobalBufferBytes:       config.GlobalBufferBytes,
 	}
 	c.sessionClient = session.NewClient(ctx, c.createOutboundTLSConnection, &c.padding, config.ClientMetadata, config.IdleSessionCheckInterval, config.IdleSessionTimeout, config.MinIdleSession, config.DisableReuse, config.Multiplex, config.MultiplexMaxStreams, limits)
+	if cachePath != "" {
+		c.sessionClient.SetPaddingUpdateHook(func(rawScheme []byte) {
+			if err := padding.SaveCachedScheme(cachePath, cacheKey, rawScheme); err != nil {
+				log.Warnln("[AnyTLS] cache padding scheme failed: %v", err)
+			}
+		})
+	}
 	return c
 }
 

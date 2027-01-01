@@ -30,7 +30,8 @@ type Client struct {
 	sessions     map[uint64]*Session
 	sessionsLock sync.Mutex
 
-	padding *atomic.Pointer[padding.PaddingFactory]
+	padding           *atomic.Pointer[padding.PaddingFactory]
+	paddingUpdateHook func([]byte)
 
 	clientMetadata      string
 	idleSessionTimeout  time.Duration
@@ -86,6 +87,12 @@ func NewClient(ctx context.Context, dialOut util.DialOutFunc, _padding *atomic.P
 		util.StartRoutine(c.die, idleSessionCheckInterval, c.idleCleanup)
 	}
 	return c
+}
+
+// SetPaddingUpdateHook registers a callback invoked after the server pushes a
+// valid padding scheme update. It must be configured before creating streams.
+func (c *Client) SetPaddingUpdateHook(hook func([]byte)) {
+	c.paddingUpdateHook = hook
 }
 
 func (c *Client) CreateStream(ctx context.Context) (net.Conn, error) {
@@ -206,6 +213,7 @@ func (c *Client) createSession(ctx context.Context) (*Session, error) {
 	}
 
 	session := newClientSession(underlying, c.padding, c.clientMetadata, c.limits, c.global)
+	session.onPaddingUpdate = c.paddingUpdateHook
 	session.seq = c.sessionCounter.Add(1)
 	session.onIdle = func() { c.sessionIdle(session) }
 	session.dieHook = func() { c.removeSession(session) }

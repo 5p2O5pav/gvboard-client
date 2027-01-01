@@ -82,7 +82,8 @@ type Session struct {
 	idleSince time.Time
 	pooled    bool
 
-	padding *atomic.Pointer[padding.PaddingFactory]
+	padding         *atomic.Pointer[padding.PaddingFactory]
+	onPaddingUpdate func([]byte)
 
 	// client
 	clientMetadata string
@@ -963,6 +964,9 @@ func (s *Session) recvLoop() error {
 				}
 				if s.isClient {
 					if padding.UpdatePaddingScheme(rawScheme, s.padding) {
+						if s.onPaddingUpdate != nil {
+							s.onPaddingUpdate(append([]byte(nil), rawScheme...))
+						}
 						log.Debugln("[Update padding succeed] %x\n", md5.Sum(rawScheme))
 					} else {
 						log.Warnln("[Update padding failed] %x\n", md5.Sum(rawScheme))
