@@ -221,6 +221,67 @@ class InterfaceNameItem extends ConsumerWidget {
   }
 }
 
+class AnyTLSMultiplexItem extends ConsumerWidget {
+  const AnyTLSMultiplexItem({super.key});
+
+  @override
+  Widget build(BuildContext context, ref) {
+    return _networkToggle(
+      title: (l) => l.anytlsMultiplex,
+      select: (state) => state.anytlsMultiplex,
+      update: (state, value) => state.copyWith(anytlsMultiplex: value),
+    );
+  }
+}
+
+class AnyTLSMultiplexMaxStreamsItem extends ConsumerWidget {
+  const AnyTLSMultiplexMaxStreamsItem({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appLocalizations = context.appLocalizations;
+    final label = appLocalizations.multiplexMaxStreams;
+    final value = ref.watch(
+      networkSettingProvider.select((state) => state.anytlsMultiplexMaxStreams),
+    );
+    return ListItem.input(
+      title: Text(label),
+      subtitle: Text('$value'),
+      dialogTitle: label,
+      value: '$value',
+      resetValue: '$defaultAnyTLSMultiplexMaxStreams',
+      maxLength: TextInputLimits.number,
+      keyboardType: TextInputType.number,
+      validator: (value) {
+        final number = int.tryParse(value?.trim() ?? '');
+        if (number == null) {
+          return appLocalizations.numberTip(label);
+        }
+        return number < minAnyTLSMultiplexMaxStreams ||
+                number > maxAnyTLSMultiplexMaxStreams
+            ? appLocalizations.numberRangeTip(
+                label,
+                '$minAnyTLSMultiplexMaxStreams',
+                '$maxAnyTLSMultiplexMaxStreams',
+              )
+            : null;
+      },
+      onChanged: (value) {
+        if (value == null) {
+          return;
+        }
+        ref
+            .read(networkSettingProvider.notifier)
+            .update(
+              (state) => state.copyWith(
+                anytlsMultiplexMaxStreams: int.parse(value.trim()),
+              ),
+            );
+      },
+    );
+  }
+}
+
 class BypassPrivateRouteItem extends ConsumerWidget {
   const BypassPrivateRouteItem({super.key});
 
@@ -555,6 +616,24 @@ class NetworkOptionsSection extends ConsumerWidget {
   }
 }
 
+List<Widget> multiplexItems() {
+  return const [AnyTLSMultiplexItem(), AnyTLSMultiplexMaxStreamsItem()];
+}
+
+class MultiplexSection extends StatelessWidget {
+  const MultiplexSection({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    return generateSection(
+      title: appLocalizations.multiplex,
+      items: multiplexItems(),
+      footer: appLocalizations.anytlsMultiplexDesc,
+    );
+  }
+}
+
 class NetworkListView extends StatelessWidget {
   const NetworkListView({super.key});
 
@@ -569,6 +648,7 @@ class NetworkListView extends StatelessWidget {
         if (system.isAndroid) const VpnSections(),
         if (system.isDesktop) const SystemProxySection(),
         const NetworkOptionsSection(),
+        const MultiplexSection(),
         TunSection(
           isDesktop: system.isDesktop,
           isLinux: system.isLinux,

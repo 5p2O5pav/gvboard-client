@@ -266,6 +266,10 @@ extension AuthenticationPropsExt on AuthenticationProps {
       enable && username.isNotEmpty ? ['$username:$password'] : [];
 }
 
+const defaultAnyTLSMultiplexMaxStreams = 16;
+const minAnyTLSMultiplexMaxStreams = 2;
+const maxAnyTLSMultiplexMaxStreams = 256;
+
 @freezed
 abstract class NetworkProps with _$NetworkProps {
   const factory NetworkProps({
@@ -274,6 +278,8 @@ abstract class NetworkProps with _$NetworkProps {
     @Default(true) bool bypassPrivateRoute,
     @Default(true) bool autoSetSystemDns,
     @Default(false) bool appendSystemDns,
+    @Default(true) bool anytlsMultiplex,
+    @Default(defaultAnyTLSMultiplexMaxStreams) int anytlsMultiplexMaxStreams,
     @Default(defaultAuthenticationProps) AuthenticationProps authentication,
   }) = _NetworkProps;
 

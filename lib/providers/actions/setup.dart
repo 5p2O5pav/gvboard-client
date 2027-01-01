@@ -374,15 +374,12 @@ class SetupAction extends _$SetupAction {
       ref
           .read(proxiesActionProvider.notifier)
           .updateCurrentGroupName(GroupName.GLOBAL.name);
-      final global = ref
-          .read(groupsProvider)
-          .getGroup(GroupName.GLOBAL.name);
+      final global = ref.read(groupsProvider).getGroup(GroupName.GLOBAL.name);
       if (global?.all.any((proxy) => proxy.name == '自动选择') == true) {
         unawaited(
-          ref.read(proxiesActionProvider.notifier).changeProxy(
-            groupName: GroupName.GLOBAL.name,
-            proxyName: '自动选择',
-          ),
+          ref
+              .read(proxiesActionProvider.notifier)
+              .changeProxy(groupName: GroupName.GLOBAL.name, proxyName: '自动选择'),
         );
       }
     }
@@ -496,6 +493,8 @@ class SetupAction extends _$SetupAction {
         (state) => (
           appendSystemDns: state.appendSystemDns,
           bypassPrivateRoute: state.bypassPrivateRoute,
+          anytlsMultiplex: state.anytlsMultiplex,
+          anytlsMultiplexMaxStreams: state.anytlsMultiplexMaxStreams,
           authentication: state.authentication,
         ),
       ),
@@ -542,6 +541,8 @@ class SetupAction extends _$SetupAction {
         realPatchConfig: patchConfig,
         overrides: setupState.overrides,
         bypassPrivateRoute: networkSetting.bypassPrivateRoute,
+        anytlsMultiplex: networkSetting.anytlsMultiplex,
+        anytlsMultiplexMaxStreams: networkSetting.anytlsMultiplexMaxStreams,
         keepEmptyDnsOverrides: setupState.profileType != ProfileType.custom,
         appendSystemDns: appendSystemDns,
         addedRules: setupState.addedRules,

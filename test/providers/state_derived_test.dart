@@ -987,6 +987,24 @@ void main() {
       container.read(setupPatchProvider),
       system.isDesktop ? isNot(withSystemDns) : withSystemDns,
     );
+
+    final beforeMultiplex = container.read(setupPatchProvider);
+    container
+        .read(networkSettingProvider.notifier)
+        .update(
+          (state) => state.copyWith(anytlsMultiplex: !state.anytlsMultiplex),
+        );
+    final withMultiplex = container.read(setupPatchProvider);
+    expect(withMultiplex, isNot(beforeMultiplex));
+
+    container
+        .read(networkSettingProvider.notifier)
+        .update(
+          (state) => state.copyWith(
+            anytlsMultiplexMaxStreams: state.anytlsMultiplexMaxStreams + 1,
+          ),
+        );
+    expect(container.read(setupPatchProvider), isNot(withMultiplex));
   });
 
   test('shared state carries the notification stop action switch', () async {

@@ -72,6 +72,12 @@ final _toggleCases = <_ToggleCase>[
     (c) => c.read(networkSettingProvider).bypassPrivateRoute,
     initial: true,
   ),
+  _ToggleCase(
+    'AnyTLS multiplex',
+    const AnyTLSMultiplexItem(),
+    (c) => c.read(networkSettingProvider).anytlsMultiplex,
+    initial: true,
+  ),
 ];
 
 void main() {
@@ -187,6 +193,67 @@ void main() {
       expect(
         types(isDesktop: true, isCustomInterfaceName: false),
         isNot(contains(InterfaceNameItem)),
+      );
+    });
+  });
+
+  group('AnyTLS multiplex section', () {
+    List<Type> types(List<Widget> items) =>
+        items.map((item) => item.runtimeType).toList();
+
+    test('multiplex rows live in their own section', () {
+      final options = networkOptionsItems(
+        isDesktop: true,
+        isMacOS: false,
+        isCustomInterfaceName: true,
+      );
+      expect(types(options), isNot(contains(AnyTLSMultiplexItem)));
+      expect(types(options), isNot(contains(AnyTLSMultiplexMaxStreamsItem)));
+      expect(types(multiplexItems()), [
+        AnyTLSMultiplexItem,
+        AnyTLSMultiplexMaxStreamsItem,
+      ]);
+    });
+
+    test('defaults enable multiplex with 16 streams', () {
+      final state = container.read(networkSettingProvider);
+      expect(state.anytlsMultiplex, true);
+      expect(state.anytlsMultiplexMaxStreams, 16);
+    });
+
+    testWidgets('section shows its title, rows and description', (
+      tester,
+    ) async {
+      await pumpItem(tester, const MultiplexSection());
+      final l = currentAppLocalizations;
+      expect(find.text(l.multiplex), findsOneWidget);
+      expect(find.text(l.anytlsMultiplex), findsOneWidget);
+      expect(find.text(l.multiplexMaxStreams), findsOneWidget);
+      expect(find.text(l.anytlsMultiplexDesc), findsOneWidget);
+    });
+
+    testWidgets('max streams updates and resets to 16', (tester) async {
+      await pumpItem(tester, const AnyTLSMultiplexMaxStreamsItem());
+      final l = currentAppLocalizations;
+      expect(find.text('16'), findsOneWidget);
+
+      await tester.tap(find.text(l.multiplexMaxStreams));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '32');
+      await tester.tap(find.text(l.submit));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(networkSettingProvider).anytlsMultiplexMaxStreams,
+        32,
+      );
+
+      await tester.tap(find.text(l.multiplexMaxStreams));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l.reset));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(networkSettingProvider).anytlsMultiplexMaxStreams,
+        16,
       );
     });
   });

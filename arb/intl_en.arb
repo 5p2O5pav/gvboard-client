@@ -954,5 +954,9 @@
   "preferred": "Preferred",
   "addToLocalProxies": "Add to local proxies",
   "addedToLocalProxies": "Added {name} to local proxies",
-  "alreadyInLocalProxies": "{name} is already in local proxies"
+  "alreadyInLocalProxies": "{name} is already in local proxies",
+  "multiplex": "Multiplex",
+  "anytlsMultiplex": "AnyTLS multiplex",
+  "multiplexMaxStreams": "Max streams per session",
+  "anytlsMultiplexDesc": "Enable multiplexing for AnyTLS proxies in the profile so multiple connections share a single TLS session, reducing handshakes and connection count. On lossy links this may increase head-of-line blocking risk; enable it only when the node supports it."
 }

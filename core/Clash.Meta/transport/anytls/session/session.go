@@ -346,6 +346,13 @@ func (s *Session) hasOpenStreams() bool {
 	return open
 }
 
+func (s *Session) activeStreamCount() int {
+	s.streamsMu.Lock()
+	active := len(s.streams)
+	s.streamsMu.Unlock()
+	return active
+}
+
 func (s *Session) lookupStream(sid uint32) *Stream {
 	s.streamsMu.Lock()
 	st := s.streams[sid]

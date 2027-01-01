@@ -448,6 +448,8 @@ type RawConfig struct {
 	KeepAliveIdle                 int                     `yaml:"keep-alive-idle" json:"keep-alive-idle"`
 	KeepAliveInterval             int                     `yaml:"keep-alive-interval" json:"keep-alive-interval"`
 	DisableKeepAlive              bool                    `yaml:"disable-keep-alive" json:"disable-keep-alive"`
+	AnyTLSMultiplex               bool                    `yaml:"anytls-multiplex" json:"anytls-multiplex"`
+	AnyTLSMultiplexMaxStreams     int                     `yaml:"anytls-multiplex-max-streams" json:"anytls-multiplex-max-streams"`
 
 	ProxyProvider map[string]map[string]any `yaml:"proxy-providers" json:"proxy-providers"`
 	RuleProvider  map[string]map[string]any `yaml:"rule-providers" json:"rule-providers"`
@@ -483,26 +485,28 @@ func Parse(buf []byte) (*Config, error) {
 
 func DefaultRawConfig() *RawConfig {
 	return &RawConfig{
-		AllowLan:          false,
-		BindAddress:       "*",
-		LanAllowedIPs:     []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0")},
-		IPv6:              true,
-		Mode:              T.Rule,
-		GeoAutoUpdate:     false,
-		GeoUpdateInterval: 24,
-		GeodataMode:       geodata.GeodataMode(),
-		GeodataLoader:     "memconservative",
-		UnifiedDelay:      false,
-		Authentication:    []string{},
-		LogLevel:          log.INFO,
-		Hosts:             map[string]any{},
-		Rule:              []string{},
-		Proxy:             []map[string]any{},
-		ProxyGroup:        []map[string]any{},
-		TCPConcurrent:     false,
-		FindProcessMode:   process.FindProcessStrict,
-		GlobalUA:          "clash.meta/" + C.Version,
-		ETagSupport:       true,
+		AllowLan:                  false,
+		BindAddress:               "*",
+		LanAllowedIPs:             []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0")},
+		IPv6:                      true,
+		Mode:                      T.Rule,
+		GeoAutoUpdate:             false,
+		GeoUpdateInterval:         24,
+		GeodataMode:               geodata.GeodataMode(),
+		GeodataLoader:             "memconservative",
+		UnifiedDelay:              false,
+		Authentication:            []string{},
+		LogLevel:                  log.INFO,
+		Hosts:                     map[string]any{},
+		Rule:                      []string{},
+		Proxy:                     []map[string]any{},
+		ProxyGroup:                []map[string]any{},
+		TCPConcurrent:             false,
+		FindProcessMode:           process.FindProcessStrict,
+		GlobalUA:                  "clash.meta/" + C.Version,
+		ETagSupport:               true,
+		AnyTLSMultiplex:           true,
+		AnyTLSMultiplexMaxStreams: outbound.DefaultAnyTLSMultiplexMaxStreams,
 		DNS: RawDNS{
 			Enable:         false,
 			IPv6:           false,
@@ -675,6 +679,7 @@ func ParseRawConfig(rawCfg *RawConfig) (*Config, error) {
 	}
 	config.TLS = tlsCfg
 
+	outbound.SetAnyTLSMultiplexDefaults(rawCfg.AnyTLSMultiplex, rawCfg.AnyTLSMultiplexMaxStreams)
 	proxies, providers, err := parseProxies(rawCfg)
 	if err != nil {
 		return nil, err

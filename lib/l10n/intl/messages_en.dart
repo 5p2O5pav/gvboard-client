@@ -320,6 +320,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "allowedIps": MessageLookupByLibrary.simpleMessage("Allowed IPs"),
     "alreadyInLocalProxies": m2,
     "answers": MessageLookupByLibrary.simpleMessage("Answers"),
+    "anytlsMultiplex": MessageLookupByLibrary.simpleMessage("AnyTLS multiplex"),
+    "anytlsMultiplexDesc": MessageLookupByLibrary.simpleMessage(
+      "Enable multiplexing for AnyTLS proxies in the profile so multiple connections share a single TLS session, reducing handshakes and connection count. On lossy links this may increase head-of-line blocking risk; enable it only when the node supports it.",
+    ),
     "app": MessageLookupByLibrary.simpleMessage("App"),
     "appAccessControl": MessageLookupByLibrary.simpleMessage(
       "App access control",
@@ -1167,6 +1171,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "monthsAgo": m50,
     "monthsAgoShort": m51,
     "more": MessageLookupByLibrary.simpleMessage("More"),
+    "multiplex": MessageLookupByLibrary.simpleMessage("Multiplex"),
+    "multiplexMaxStreams": MessageLookupByLibrary.simpleMessage(
+      "Max streams per session",
+    ),
     "name": MessageLookupByLibrary.simpleMessage("Name"),
     "navigationBarStyle": MessageLookupByLibrary.simpleMessage("Bottom bar"),
     "network": MessageLookupByLibrary.simpleMessage("Network"),

@@ -19,7 +19,13 @@ UpdateParams updateParams(Ref ref) {
 }
 
 @riverpod
-({PatchClashConfig patchConfig, bool appendSystemDns, bool bypassPrivateRoute})
+({
+  PatchClashConfig patchConfig,
+  bool appendSystemDns,
+  bool bypassPrivateRoute,
+  bool anytlsMultiplex,
+  int anytlsMultiplexMaxStreams,
+})
 setupPatch(Ref ref) {
   return (
     patchConfig: ref.watch(
@@ -34,6 +40,12 @@ setupPatch(Ref ref) {
         ref.watch(
           networkSettingProvider.select((state) => state.bypassPrivateRoute),
         ),
+    anytlsMultiplex: ref.watch(
+      networkSettingProvider.select((state) => state.anytlsMultiplex),
+    ),
+    anytlsMultiplexMaxStreams: ref.watch(
+      networkSettingProvider.select((state) => state.anytlsMultiplexMaxStreams),
+    ),
   );
 }
 

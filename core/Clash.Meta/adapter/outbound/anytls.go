@@ -6,6 +6,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	N "github.com/metacubex/mihomo/common/net"
@@ -16,6 +17,48 @@ import (
 
 	M "github.com/metacubex/sing/common/metadata"
 )
+
+const DefaultAnyTLSMultiplexMaxStreams = 16
+
+var (
+	anyTLSMultiplexDefault    atomic.Bool
+	anyTLSMultiplexMaxStreams atomic.Int64
+)
+
+func init() {
+	anyTLSMultiplexDefault.Store(true)
+	anyTLSMultiplexMaxStreams.Store(DefaultAnyTLSMultiplexMaxStreams)
+}
+
+// SetAnyTLSMultiplexDefaults applies the top-level anytls-multiplex and
+// anytls-multiplex-max-streams settings to AnyTLS proxies parsed afterwards.
+func SetAnyTLSMultiplexDefaults(enabled bool, maxStreams int) {
+	anyTLSMultiplexDefault.Store(enabled)
+	if maxStreams <= 0 {
+		maxStreams = DefaultAnyTLSMultiplexMaxStreams
+	}
+	anyTLSMultiplexMaxStreams.Store(int64(maxStreams))
+}
+
+func AnyTLSMultiplexDefaults() (enabled bool, maxStreams int) {
+	enabled = anyTLSMultiplexDefault.Load()
+	maxStreams = int(anyTLSMultiplexMaxStreams.Load())
+	if maxStreams <= 0 {
+		maxStreams = DefaultAnyTLSMultiplexMaxStreams
+	}
+	return enabled, maxStreams
+}
+
+func anyTLSMultiplexSettings(option AnyTLSOption) (multiplex bool, maxStreams int) {
+	multiplex, maxStreams = AnyTLSMultiplexDefaults()
+	if option.Multiplex {
+		multiplex = true
+	}
+	if option.MultiplexMaxStreams > 0 {
+		maxStreams = option.MultiplexMaxStreams
+	}
+	return multiplex, maxStreams
+}
 
 type AnyTLS struct {
 	*Base
@@ -47,6 +90,8 @@ type AnyTLSOption struct {
 	IdleSessionTimeout       int              `proxy:"idle-session-timeout,omitempty"`
 	MinIdleSession           int              `proxy:"min-idle-session,omitempty"`
 	DisableReuse             bool             `proxy:"disable-reuse,omitempty"`
+	Multiplex                bool             `proxy:"multiplex,omitempty"`
+	MultiplexMaxStreams      int              `proxy:"multiplex-max-streams,omitempty"`
 	MaxStreamsPerSession     int              `proxy:"max-streams-per-session,omitempty"`
 	MaxStreamQueueBytes      int64            `proxy:"max-stream-queue-bytes,omitempty"`
 	MaxSessionBufferedBytes  int64            `proxy:"max-session-buffered-bytes,omitempty"`
@@ -114,6 +159,8 @@ func NewAnyTLS(option AnyTLSOption) (*AnyTLS, error) {
 	outbound.dialer = option.NewDialer(outbound.DialOptions())
 	singDialer := proxydialer.NewSingDialer(outbound.dialer)
 
+	multiplex, multiplexMaxStreams := anyTLSMultiplexSettings(option)
+
 	tOption := anytls.ClientConfig{
 		Password:                 option.Password,
 		Server:                   M.ParseSocksaddrHostPort(option.Server, uint16(option.Port)),
@@ -123,6 +170,8 @@ func NewAnyTLS(option AnyTLSOption) (*AnyTLS, error) {
 		IdleSessionTimeout:       time.Duration(option.IdleSessionTimeout) * time.Second,
 		MinIdleSession:           option.MinIdleSession,
 		DisableReuse:             option.DisableReuse,
+		Multiplex:                multiplex,
+		MultiplexMaxStreams:      multiplexMaxStreams,
 		MaxStreamsPerSession:     option.MaxStreamsPerSession,
 		MaxStreamQueueBytes:      option.MaxStreamQueueBytes,
 		MaxSessionBufferedBytes:  option.MaxSessionBufferedBytes,

@@ -318,6 +318,35 @@ void main() {
     },
   );
 
+  test('makeRealProfileTask writes the AnyTLS multiplex settings', () async {
+    const state = MakeRealProfileState(
+      profilesPath: '/profiles',
+      profileId: 13,
+      rawConfig: {
+        'anytls-multiplex': false,
+        'anytls-multiplex-max-streams': 99,
+      },
+      realPatchConfig: PatchClashConfig(),
+      appendSystemDns: false,
+      proxyGroups: [],
+      rules: [],
+      addedRules: [],
+      defaultUA: 'GVBoard-Test',
+    );
+
+    final defaults = await makeRealProfileTask(state);
+    final defaultConfig = loadYaml(defaults.yaml) as YamlMap;
+    expect(defaultConfig['anytls-multiplex'], true);
+    expect(defaultConfig['anytls-multiplex-max-streams'], 16);
+
+    final disabled = await makeRealProfileTask(
+      state.copyWith(anytlsMultiplex: false, anytlsMultiplexMaxStreams: 24),
+    );
+    final disabledConfig = loadYaml(disabled.yaml) as YamlMap;
+    expect(disabledConfig['anytls-multiplex'], false);
+    expect(disabledConfig['anytls-multiplex-max-streams'], 24);
+  });
+
   // A profile-shipped loopback skip-auth-prefixes would bypass the credentials.
   test('makeRealProfileTask lets the app own local authentication', () async {
     final rawConfig = await decodeJSONTask<Map<String, dynamic>>(

@@ -25,6 +25,8 @@ type ClientConfig struct {
 	IdleSessionTimeout       time.Duration
 	MinIdleSession           int
 	DisableReuse             bool
+	Multiplex                bool
+	MultiplexMaxStreams      int
 	MaxStreamsPerSession     int
 	MaxStreamQueueBytes      int64
 	MaxSessionBufferedBytes  int64
@@ -63,7 +65,7 @@ func NewClient(ctx context.Context, config ClientConfig) *Client {
 		MaxQueueItems:           config.MaxQueueItems,
 		GlobalBufferBytes:       config.GlobalBufferBytes,
 	}
-	c.sessionClient = session.NewClient(ctx, c.createOutboundTLSConnection, &c.padding, config.ClientMetadata, config.IdleSessionCheckInterval, config.IdleSessionTimeout, config.MinIdleSession, config.DisableReuse, limits)
+	c.sessionClient = session.NewClient(ctx, c.createOutboundTLSConnection, &c.padding, config.ClientMetadata, config.IdleSessionCheckInterval, config.IdleSessionTimeout, config.MinIdleSession, config.DisableReuse, config.Multiplex, config.MultiplexMaxStreams, limits)
 	return c
 }
 

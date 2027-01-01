@@ -204,6 +204,8 @@ Future<RealProfile> _makeRealProfileTask(MakeRealProfileState data) async {
   // skip-auth-prefixes could silently exempt loopback and defeat it.
   rawConfig['authentication'] = data.authentication;
   rawConfig['skip-auth-prefixes'] = [];
+  rawConfig['anytls-multiplex'] = data.anytlsMultiplex;
+  rawConfig['anytls-multiplex-max-streams'] = data.anytlsMultiplexMaxStreams;
   rawConfig['mode'] = realPatchConfig.mode.name;
   // auto-route is always on, so without auto-detect-interface the core sends
   // its own outbound back into the TUN unless interface-name binds it, and

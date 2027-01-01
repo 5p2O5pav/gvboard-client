@@ -7966,6 +7966,41 @@ class AppLocalizations {
       args: [name],
     );
   }
+
+  /// `Multiplex`
+  String get multiplex {
+    return Intl.message('Multiplex', name: 'multiplex', desc: '', args: []);
+  }
+
+  /// `AnyTLS multiplex`
+  String get anytlsMultiplex {
+    return Intl.message(
+      'AnyTLS multiplex',
+      name: 'anytlsMultiplex',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Max streams per session`
+  String get multiplexMaxStreams {
+    return Intl.message(
+      'Max streams per session',
+      name: 'multiplexMaxStreams',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Enable multiplexing for AnyTLS proxies in the profile so multiple connections share a single TLS session, reducing handshakes and connection count. On lossy links this may increase head-of-line blocking risk; enable it only when the node supports it.`
+  String get anytlsMultiplexDesc {
+    return Intl.message(
+      'Enable multiplexing for AnyTLS proxies in the profile so multiple connections share a single TLS session, reducing handshakes and connection count. On lossy links this may increase head-of-line blocking risk; enable it only when the node supports it.',
+      name: 'anytlsMultiplexDesc',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<AppLocalizations> {

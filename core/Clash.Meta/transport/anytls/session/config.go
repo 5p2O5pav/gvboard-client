@@ -13,6 +13,7 @@ const (
 	DefaultMaxOutboundQueue     = 2 << 20
 	DefaultMaxQueueItems        = 256
 	DefaultGlobalBufferBytes    = 128 << 20
+	DefaultMultiplexMaxStreams  = 16
 )
 
 // Limits bounds the memory and stream resources used by an AnyTLS session.

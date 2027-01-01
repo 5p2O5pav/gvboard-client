@@ -57,16 +57,22 @@ final class SetupPatchProvider
     extends
         $FunctionalProvider<
           ({
+            bool anytlsMultiplex,
+            int anytlsMultiplexMaxStreams,
             bool appendSystemDns,
             bool bypassPrivateRoute,
             PatchClashConfig patchConfig,
           }),
           ({
+            bool anytlsMultiplex,
+            int anytlsMultiplexMaxStreams,
             bool appendSystemDns,
             bool bypassPrivateRoute,
             PatchClashConfig patchConfig,
           }),
           ({
+            bool anytlsMultiplex,
+            int anytlsMultiplexMaxStreams,
             bool appendSystemDns,
             bool bypassPrivateRoute,
             PatchClashConfig patchConfig,
@@ -75,6 +81,8 @@ final class SetupPatchProvider
     with
         $Provider<
           ({
+            bool anytlsMultiplex,
+            int anytlsMultiplexMaxStreams,
             bool appendSystemDns,
             bool bypassPrivateRoute,
             PatchClashConfig patchConfig,
@@ -98,6 +106,8 @@ final class SetupPatchProvider
   @override
   $ProviderElement<
     ({
+      bool anytlsMultiplex,
+      int anytlsMultiplexMaxStreams,
       bool appendSystemDns,
       bool bypassPrivateRoute,
       PatchClashConfig patchConfig,
@@ -107,6 +117,8 @@ final class SetupPatchProvider
 
   @override
   ({
+    bool anytlsMultiplex,
+    int anytlsMultiplexMaxStreams,
     bool appendSystemDns,
     bool bypassPrivateRoute,
     PatchClashConfig patchConfig,
@@ -118,6 +130,8 @@ final class SetupPatchProvider
   /// {@macro riverpod.override_with_value}
   Override overrideWithValue(
     ({
+      bool anytlsMultiplex,
+      int anytlsMultiplexMaxStreams,
       bool appendSystemDns,
       bool bypassPrivateRoute,
       PatchClashConfig patchConfig,
@@ -129,6 +143,8 @@ final class SetupPatchProvider
       providerOverride:
           $SyncValueProvider<
             ({
+              bool anytlsMultiplex,
+              int anytlsMultiplexMaxStreams,
               bool appendSystemDns,
               bool bypassPrivateRoute,
               PatchClashConfig patchConfig,
@@ -138,7 +154,7 @@ final class SetupPatchProvider
   }
 }
 
-String _$setupPatchHash() => r'd09fb41d40ced4cd47c9131fe55e983e35128724';
+String _$setupPatchHash() => r'4e2ee9fe613c37e1d00042578ef3f9a2187ad16a';
 
 @ProviderFor(trayState)
 final trayStateProvider = TrayStateProvider._();

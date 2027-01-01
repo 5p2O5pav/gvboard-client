@@ -232,6 +232,14 @@ void main() {
       expect(props.bypassPrivateRoute, true);
       expect(props.autoSetSystemDns, true);
       expect(props.appendSystemDns, false);
+      expect(props.anytlsMultiplex, true);
+      expect(props.anytlsMultiplexMaxStreams, 16);
+    });
+
+    test('missing AnyTLS multiplex fields use the enabled default', () {
+      final props = NetworkProps.fromJson(const {'systemProxy': false});
+      expect(props.anytlsMultiplex, true);
+      expect(props.anytlsMultiplexMaxStreams, 16);
     });
 
     test('round-trip with custom values', () {
@@ -239,11 +247,15 @@ void main() {
         systemProxy: false,
         bypassDomain: ['example.com'],
         bypassPrivateRoute: true,
+        anytlsMultiplex: false,
+        anytlsMultiplexMaxStreams: 24,
       );
       final restored = roundTrip(() => props.toJson(), NetworkProps.fromJson);
       expect(restored.systemProxy, false);
       expect(restored.bypassDomain, ['example.com']);
       expect(restored.bypassPrivateRoute, true);
+      expect(restored.anytlsMultiplex, false);
+      expect(restored.anytlsMultiplexMaxStreams, 24);
     });
   });
 

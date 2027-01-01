@@ -232,6 +232,10 @@ _NetworkProps _$NetworkPropsFromJson(Map<String, dynamic> json) =>
       bypassPrivateRoute: json['bypassPrivateRoute'] as bool? ?? true,
       autoSetSystemDns: json['autoSetSystemDns'] as bool? ?? true,
       appendSystemDns: json['appendSystemDns'] as bool? ?? false,
+      anytlsMultiplex: json['anytlsMultiplex'] as bool? ?? true,
+      anytlsMultiplexMaxStreams:
+          (json['anytlsMultiplexMaxStreams'] as num?)?.toInt() ??
+          defaultAnyTLSMultiplexMaxStreams,
       authentication: json['authentication'] == null
           ? defaultAuthenticationProps
           : AuthenticationProps.fromJson(
@@ -246,6 +250,8 @@ Map<String, dynamic> _$NetworkPropsToJson(_NetworkProps instance) =>
       'bypassPrivateRoute': instance.bypassPrivateRoute,
       'autoSetSystemDns': instance.autoSetSystemDns,
       'appendSystemDns': instance.appendSystemDns,
+      'anytlsMultiplex': instance.anytlsMultiplex,
+      'anytlsMultiplexMaxStreams': instance.anytlsMultiplexMaxStreams,
       'authentication': instance.authentication,
     };
 

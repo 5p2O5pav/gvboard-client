@@ -41,6 +41,8 @@ cd gvboard-client
 
 `core/Clash.Meta/transport/anytls/` 已按有界队列模型改造：慢流只影响自身，所有帧由会话唯一写协程发送，SYNACK 超时、服务端拒绝和单流读取错误不会关闭整个会话。TCP 发送队列满时对写入方施加背压，避免正常大文件传输被截断；UoT 在队列满时按数据报丢弃。协议与旧版端点完全兼容。
 
+AnyTLS 多路复用默认开启，每会话软上限默认 16，可在客户端 **工具 → 进阶配置 → 网络 → 多路复用** 中关闭或调整。生成配置会写入顶层 `anytls-multiplex` 和 `anytls-multiplex-max-streams`；单个 AnyTLS 代理也可用 `multiplex`、`multiplex-max-streams` 覆盖，`disable-reuse: true` 时同时禁用多路复用。
+
 可在 AnyTLS 代理 YAML 中用以下字段覆盖默认上限（省略或写 0 使用默认值）：
 
 | 字段 | 默认值 |

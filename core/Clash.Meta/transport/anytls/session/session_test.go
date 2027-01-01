@@ -343,7 +343,7 @@ func TestIdleSessionPoolOnlyPoolsIdleSessionsOnce(t *testing.T) {
 		return clientConn, nil
 	}
 
-	client := NewClient(ctx, dialOut, p, "", 30*time.Second, 30*time.Second, 0, false, testLimits())
+	client := NewClient(ctx, dialOut, p, "", 30*time.Second, 30*time.Second, 0, false, false, 0, testLimits())
 	defer client.Close()
 
 	openEcho := func(payload string) net.Conn {
@@ -512,7 +512,7 @@ func TestDisableReuseFlushesLastWriteBeforeClosing(t *testing.T) {
 		return clientConn, nil
 	}
 
-	client := NewClient(ctx, dialOut, p, "", 30*time.Second, 30*time.Second, 0, true, testLimits())
+	client := NewClient(ctx, dialOut, p, "", 30*time.Second, 30*time.Second, 0, true, false, 0, testLimits())
 	defer client.Close()
 
 	conn, err := client.CreateStream(ctx)
@@ -618,7 +618,7 @@ func TestDisableReuseRemoteFinPreservesBufferedResponse(t *testing.T) {
 
 			client := NewClient(ctx, func(context.Context) (net.Conn, error) {
 				return clientConn, nil
-			}, p, "", 30*time.Second, 30*time.Second, 0, true, testLimits())
+			}, p, "", 30*time.Second, 30*time.Second, 0, true, false, 0, testLimits())
 			defer client.Close()
 
 			conn, err := client.CreateStream(ctx)
@@ -684,5 +684,169 @@ func TestOutboundSpaceSignalWaitsForEnqueueLock(t *testing.T) {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("outbound space signal did not finish after unlocking")
+	}
+}
+
+func newEchoDialOut(
+	t *testing.T,
+	p *atomic.Pointer[padding.PaddingFactory],
+	limits Limits,
+	dials *atomic.Int32,
+) (func(context.Context) (net.Conn, error), func()) {
+	t.Helper()
+	var mu sync.Mutex
+	var servers []*Session
+	dialOut := func(context.Context) (net.Conn, error) {
+		dials.Add(1)
+		clientConn, serverConn := net.Pipe()
+		server := newServerSession(serverConn, func(st *Stream) {
+			go func() {
+				defer st.Close()
+				_ = st.HandshakeSuccess()
+				buf := make([]byte, 1024)
+				for {
+					n, err := st.Read(buf)
+					if n > 0 {
+						if _, werr := st.Write(buf[:n]); werr != nil {
+							return
+						}
+					}
+					if err != nil {
+						return
+					}
+				}
+			}()
+		}, p, limits, nil)
+		mu.Lock()
+		servers = append(servers, server)
+		mu.Unlock()
+		go server.Run()
+		return clientConn, nil
+	}
+	cleanup := func() {
+		mu.Lock()
+		for _, server := range servers {
+			_ = server.Close()
+		}
+		mu.Unlock()
+	}
+	return dialOut, cleanup
+}
+
+func openMultiplexEcho(t *testing.T, client *Client, ctx context.Context, payload string) net.Conn {
+	t.Helper()
+	conn, err := client.CreateStream(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
+	if _, err := conn.Write([]byte(payload)); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, len(payload))
+	if _, err := io.ReadFull(conn, got); err != nil {
+		t.Fatalf("read echo: %v", err)
+	}
+	if string(got) != payload {
+		t.Fatalf("echo = %q, want %q", got, payload)
+	}
+	_ = conn.SetDeadline(time.Time{})
+	return conn
+}
+
+func TestMultiplexReusesActiveSessionUntilSoftCap(t *testing.T) {
+	p := newTestPadding()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var dials atomic.Int32
+	dialOut, closeServers := newEchoDialOut(t, p, testLimits(), &dials)
+	defer closeServers()
+	client := NewClient(ctx, dialOut, p, "", 30*time.Second, 30*time.Second, 0, false, true, 2, testLimits())
+	defer client.Close()
+
+	st1 := openMultiplexEcho(t, client, ctx, "one")
+	if got := dials.Load(); got != 1 {
+		t.Fatalf("first stream dials = %d, want 1", got)
+	}
+	st2 := openMultiplexEcho(t, client, ctx, "two")
+	if got := dials.Load(); got != 1 {
+		t.Fatalf("second stream should reuse active session, dials = %d", got)
+	}
+	st3 := openMultiplexEcho(t, client, ctx, "three")
+	if got := dials.Load(); got != 2 {
+		t.Fatalf("third stream should create a session at soft cap, dials = %d", got)
+	}
+
+	_ = st1.Close()
+	st4 := openMultiplexEcho(t, client, ctx, "four")
+	if got := dials.Load(); got != 2 {
+		t.Fatalf("stream after freeing a slot should reuse a session, dials = %d", got)
+	}
+	for _, conn := range []net.Conn{st2, st3, st4} {
+		_ = conn.Close()
+	}
+}
+
+func TestMultiplexDisabledAndDisableReuseUseSeparateSessions(t *testing.T) {
+	cases := []struct {
+		name         string
+		disableReuse bool
+		multiplex    bool
+	}{
+		{name: "multiplex disabled", disableReuse: false, multiplex: false},
+		{name: "disable reuse", disableReuse: true, multiplex: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newTestPadding()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+
+			var dials atomic.Int32
+			dialOut, closeServers := newEchoDialOut(t, p, testLimits(), &dials)
+			defer closeServers()
+			client := NewClient(ctx, dialOut, p, "", 30*time.Second, 30*time.Second, 0, tc.disableReuse, tc.multiplex, 16, testLimits())
+			defer client.Close()
+
+			st1 := openMultiplexEcho(t, client, ctx, "one")
+			st2 := openMultiplexEcho(t, client, ctx, "two")
+			if got := dials.Load(); got != 2 {
+				t.Fatalf("expected two separate sessions, dials = %d", got)
+			}
+			_ = st1.Close()
+			_ = st2.Close()
+		})
+	}
+}
+
+func TestMultiplexMaxStreamsDefaults(t *testing.T) {
+	p := newTestPadding()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	noDial := func(context.Context) (net.Conn, error) {
+		t.Fatal("unexpected dial")
+		return nil, io.ErrClosedPipe
+	}
+
+	client := NewClient(ctx, noDial, p, "", 30*time.Second, 30*time.Second, 0, false, true, 0, testLimits())
+	defer client.Close()
+	if !client.multiplex || client.multiplexMaxStreams != DefaultMultiplexMaxStreams {
+		t.Fatalf("multiplex=%v maxStreams=%d, want true/%d", client.multiplex, client.multiplexMaxStreams, DefaultMultiplexMaxStreams)
+	}
+
+	limits := testLimits()
+	limits.MaxStreamsPerSession = 8
+	clamped := NewClient(ctx, noDial, p, "", 30*time.Second, 30*time.Second, 0, false, true, 64, limits)
+	defer clamped.Close()
+	if clamped.multiplexMaxStreams != 8 {
+		t.Fatalf("clamped max streams = %d, want 8", clamped.multiplexMaxStreams)
+	}
+
+	disabled := NewClient(ctx, noDial, p, "", 30*time.Second, 30*time.Second, 0, true, true, 16, testLimits())
+	defer disabled.Close()
+	if disabled.multiplex {
+		t.Fatal("disable-reuse should disable multiplexing")
 	}
 }

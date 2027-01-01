@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -31,31 +32,47 @@ type Client struct {
 
 	padding *atomic.Pointer[padding.PaddingFactory]
 
-	clientMetadata     string
-	idleSessionTimeout time.Duration
-	minIdleSession     int
-	disableReuse       bool
+	clientMetadata      string
+	idleSessionTimeout  time.Duration
+	minIdleSession      int
+	disableReuse        bool
+	multiplex           bool
+	multiplexMaxStreams int
 
 	limits Limits
 	global *globalBudget
 }
 
-func NewClient(ctx context.Context, dialOut util.DialOutFunc, _padding *atomic.Pointer[padding.PaddingFactory], clientMetadata string, idleSessionCheckInterval, idleSessionTimeout time.Duration, minIdleSession int, disableReuse bool, limitArgs ...Limits) *Client {
+func NewClient(ctx context.Context, dialOut util.DialOutFunc, _padding *atomic.Pointer[padding.PaddingFactory], clientMetadata string, idleSessionCheckInterval, idleSessionTimeout time.Duration, minIdleSession int, disableReuse bool, multiplex bool, multiplexMaxStreams int, limitArgs ...Limits) *Client {
 	var limits Limits
 	if len(limitArgs) > 0 {
 		limits = limitArgs[0]
 	}
 	limits = limits.normalized()
+	if disableReuse {
+		multiplex = false
+	}
+	if multiplexMaxStreams <= 0 {
+		multiplexMaxStreams = DefaultMultiplexMaxStreams
+	}
+	if multiplexMaxStreams > limits.MaxStreamsPerSession {
+		multiplexMaxStreams = limits.MaxStreamsPerSession
+	}
+	if multiplexMaxStreams < 1 {
+		multiplexMaxStreams = 1
+	}
 	c := &Client{
-		sessions:           make(map[uint64]*Session),
-		dialOut:            dialOut,
-		padding:            _padding,
-		clientMetadata:     clientMetadata,
-		idleSessionTimeout: idleSessionTimeout,
-		minIdleSession:     minIdleSession,
-		disableReuse:       disableReuse,
-		limits:             limits,
-		global:             newGlobalBudget(limits.GlobalBufferBytes),
+		sessions:            make(map[uint64]*Session),
+		dialOut:             dialOut,
+		padding:             _padding,
+		clientMetadata:      clientMetadata,
+		idleSessionTimeout:  idleSessionTimeout,
+		minIdleSession:      minIdleSession,
+		disableReuse:        disableReuse,
+		multiplex:           multiplex,
+		multiplexMaxStreams: multiplexMaxStreams,
+		limits:              limits,
+		global:              newGlobalBudget(limits.GlobalBufferBytes),
 	}
 	if idleSessionCheckInterval <= time.Second*5 {
 		idleSessionCheckInterval = time.Second * 30
@@ -72,29 +89,73 @@ func NewClient(ctx context.Context, dialOut util.DialOutFunc, _padding *atomic.P
 }
 
 func (c *Client) CreateStream(ctx context.Context) (net.Conn, error) {
-	select {
-	case <-c.die.Done():
-		return nil, io.ErrClosedPipe
-	default:
-	}
+	const maxAttempts = 3
+	var lastErr error
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		select {
+		case <-c.die.Done():
+			return nil, io.ErrClosedPipe
+		default:
+		}
 
-	var session *Session
-	var err error
-	if !c.disableReuse {
-		session = c.getIdleSession()
-	}
-	if session == nil {
-		session, err = c.createSession(ctx)
-	}
-	if session == nil {
-		return nil, fmt.Errorf("failed to create session: %w", err)
-	}
+		var session *Session
+		var err error
+		if !c.disableReuse {
+			if c.multiplex {
+				session = c.getActiveSession()
+			}
+			if session == nil {
+				session = c.getIdleSession()
+			}
+		}
+		if session == nil {
+			session, err = c.createSession(ctx)
+			if session == nil {
+				return nil, fmt.Errorf("failed to create session: %w", err)
+			}
+		}
 
-	stream, err := session.OpenStream()
-	if err != nil {
+		stream, err := session.OpenStream()
+		if err == nil {
+			return stream, nil
+		}
+		lastErr = err
+		// Another caller may have filled or closed the selected session
+		// between selection and OpenStream. Try another session instead.
+		if errors.Is(err, errTooManyStreams) || session.IsClosed() {
+			continue
+		}
 		return nil, fmt.Errorf("failed to create stream: %w", err)
 	}
-	return stream, nil
+	if lastErr == nil {
+		lastErr = errTooManyStreams
+	}
+	return nil, fmt.Errorf("failed to create stream: %w", lastErr)
+}
+
+// getActiveSession returns the most-loaded non-full active session. Packing
+// new streams into existing sessions maximizes TLS connection reuse, while the
+// soft cap prevents a single lossy TCP connection from carrying too many
+// streams.
+func (c *Client) getActiveSession() *Session {
+	c.sessionsLock.Lock()
+	defer c.sessionsLock.Unlock()
+	var best *Session
+	bestLoad := 0
+	for _, session := range c.sessions {
+		if session == nil || session.IsClosed() {
+			continue
+		}
+		load := session.activeStreamCount()
+		if load <= 0 || load >= c.multiplexMaxStreams {
+			continue
+		}
+		if load > bestLoad {
+			best = session
+			bestLoad = load
+		}
+	}
+	return best
 }
 
 func (c *Client) getIdleSession() *Session {
