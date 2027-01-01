@@ -170,7 +170,7 @@ func (c *Client) sessionIdle(session *Session) {
 	}
 
 	c.idleSessionLock.Lock()
-	if session.pooled || session.IsClosed() || session.hasActiveStreams() {
+	if session.pooled || session.IsClosed() || session.hasOpenStreams() {
 		c.idleSessionLock.Unlock()
 		return
 	}

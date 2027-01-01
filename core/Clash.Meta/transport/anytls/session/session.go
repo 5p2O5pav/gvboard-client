@@ -303,6 +303,15 @@ func (s *Session) registerStream(st *Stream) error {
 	return nil
 }
 
+// maybeIdleLocked returns the idle callback once the session has neither
+// active nor draining streams. s.streamsMu must be held.
+func (s *Session) maybeIdleLocked() func() {
+	if s.everOpened && len(s.streams) == 0 && len(s.draining) == 0 && !s.IsClosed() {
+		return s.onIdle
+	}
+	return nil
+}
+
 // detachStream removes a stream from the active map and reports whether this
 // transition made the session idle.
 func (s *Session) detachStream(sid uint32) (*Stream, func()) {
@@ -313,10 +322,7 @@ func (s *Session) detachStream(sid uint32) (*Stream, func()) {
 		return nil, nil
 	}
 	delete(s.streams, sid)
-	var idle func()
-	if s.everOpened && len(s.streams) == 0 && !s.IsClosed() {
-		idle = s.onIdle
-	}
+	idle := s.maybeIdleLocked()
 	s.streamsMu.Unlock()
 	return st, idle
 }
@@ -328,19 +334,16 @@ func (s *Session) detachStreamPtr(st *Stream) func() {
 		return nil
 	}
 	delete(s.streams, st.id)
-	var idle func()
-	if s.everOpened && len(s.streams) == 0 && !s.IsClosed() {
-		idle = s.onIdle
-	}
+	idle := s.maybeIdleLocked()
 	s.streamsMu.Unlock()
 	return idle
 }
 
-func (s *Session) hasActiveStreams() bool {
+func (s *Session) hasOpenStreams() bool {
 	s.streamsMu.Lock()
-	active := len(s.streams) > 0
+	open := len(s.streams) > 0 || len(s.draining) > 0
 	s.streamsMu.Unlock()
-	return active
+	return open
 }
 
 func (s *Session) lookupStream(sid uint32) *Stream {
@@ -360,10 +363,18 @@ func (s *Session) addDraining(st *Stream) bool {
 	return added
 }
 
-func (s *Session) removeDraining(st *Stream) {
+func (s *Session) removeDraining(st *Stream) func() {
 	s.streamsMu.Lock()
-	delete(s.draining, st)
+	_, present := s.draining[st]
+	if present {
+		delete(s.draining, st)
+	}
+	var idle func()
+	if present {
+		idle = s.maybeIdleLocked()
+	}
 	s.streamsMu.Unlock()
+	return idle
 }
 
 func (s *Session) enqueueOpenSyn(sid uint32) error {
@@ -456,9 +467,9 @@ func (s *Session) enqueueLocked(item outboundItem, st *Stream, control bool) err
 }
 
 func (s *Session) signalOutboundSpace() {
-	if s.outWaiters.Load() == 0 {
-		return
-	}
+	// Always synchronize with enqueueMu. A waiter registers itself while
+	// holding enqueueMu after a failed reserve; skipping the lock when the
+	// counter is still zero could lose that waiter's wakeup.
 	s.enqueueMu.Lock()
 	if s.outWaiters.Load() > 0 {
 		close(s.outSpace)
@@ -579,7 +590,9 @@ func (s *Session) abortStream(st *Stream, err error, sendFIN, discardOutbound bo
 		}
 	}
 	if wasRemote {
-		s.removeDraining(st)
+		if drainIdle := s.removeDraining(st); drainIdle != nil {
+			idle = drainIdle
+		}
 	}
 	if idle != nil {
 		idle()
@@ -590,26 +603,23 @@ func (s *Session) remoteFinishStream(st *Stream) {
 	if !st.beginRemoteFinish() {
 		return
 	}
-	idle := s.detachStreamPtr(st)
 	if !s.addDraining(st) {
+		_ = s.detachStreamPtr(st)
 		st.abortFromSession(s.sessionErr())
-		if idle != nil {
-			idle()
-		}
 		return
 	}
+	// Keep the stream in draining until its reader consumes the queued data
+	// and observes EOF (or the stream is aborted). Otherwise disable-reuse
+	// could close the session and discard buffered response bytes.
+	_ = s.detachStreamPtr(st)
 	st.finishRemoteQueue()
 	s.purgeStreamItems(st)
-	if !st.hasPendingRead() {
-		s.removeDraining(st)
-	}
-	if idle != nil {
-		idle()
-	}
 }
 
 func (s *Session) streamReadDrained(st *Stream) {
-	s.removeDraining(st)
+	if idle := s.removeDraining(st); idle != nil {
+		idle()
+	}
 }
 
 // evictGlobalBudget releases budget held by the stream with the largest

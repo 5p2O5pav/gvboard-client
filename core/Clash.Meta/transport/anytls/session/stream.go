@@ -219,7 +219,6 @@ func (s *Stream) Read(p []byte) (int, error) {
 			if errors.Is(err, os.ErrDeadlineExceeded) {
 				return 0, err
 			}
-			s.sess.streamReadDrained(s)
 			s.stateMu.Lock()
 			if s.aborted && s.readErr != nil {
 				err = s.readErr
@@ -231,6 +230,7 @@ func (s *Stream) Read(p []byte) (int, error) {
 				}
 			}
 			s.stateMu.Unlock()
+			s.sess.streamReadDrained(s)
 			return 0, err
 		}
 
@@ -432,12 +432,6 @@ func (s *Stream) finishRemoteQueue() {
 		s.inQ.finish(io.EOF)
 	}
 	s.stateMu.Unlock()
-}
-
-func (s *Stream) hasPendingRead() bool {
-	s.stateMu.Lock()
-	defer s.stateMu.Unlock()
-	return s.current != nil || !s.inQ.isEmpty()
 }
 
 func (s *Stream) abortFromSession(err error) {

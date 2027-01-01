@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -585,5 +586,103 @@ func TestLargeWriteIsChunkedAndBackpressured(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("timed out waiting for large write")
+	}
+}
+
+func TestDisableReuseRemoteFinPreservesBufferedResponse(t *testing.T) {
+	cases := []struct {
+		name    string
+		payload []byte
+	}{
+		{name: "with data", payload: []byte("response-data-after-remote-fin")},
+		{name: "empty response"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newTestPadding()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+
+			clientConn, serverConn := net.Pipe()
+			serverSess := newServerSession(serverConn, func(st *Stream) {
+				go func() {
+					_ = st.HandshakeSuccess()
+					if len(tc.payload) > 0 {
+						_, _ = st.Write(tc.payload)
+					}
+					_ = st.Close()
+				}()
+			}, p, testLimits(), nil)
+			go serverSess.Run()
+			defer serverSess.Close()
+
+			client := NewClient(ctx, func(context.Context) (net.Conn, error) {
+				return clientConn, nil
+			}, p, "", 30*time.Second, 30*time.Second, 0, true, testLimits())
+			defer client.Close()
+
+			conn, err := client.CreateStream(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := conn.Write([]byte("request")); err != nil {
+				t.Fatal(err)
+			}
+
+			client.sessionsLock.Lock()
+			var sess *Session
+			for _, candidate := range client.sessions {
+				sess = candidate
+			}
+			client.sessionsLock.Unlock()
+			if sess == nil {
+				t.Fatal("session not found")
+			}
+			waitFor(t, 2*time.Second, "remote FIN to enter draining", func() bool {
+				sess.streamsMu.Lock()
+				defer sess.streamsMu.Unlock()
+				return len(sess.draining) == 1
+			})
+			// Leave the response queued so disable-reuse would close the
+			// session before the reader consumes it if draining were ignored.
+			time.Sleep(100 * time.Millisecond)
+
+			_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+			got, err := io.ReadAll(conn)
+			if err != nil {
+				t.Fatalf("read response: %v", err)
+			}
+			if !bytes.Equal(got, tc.payload) {
+				t.Fatalf("got %q, want %q", got, tc.payload)
+			}
+			waitFor(t, 2*time.Second, "disable-reuse session to close after drain", func() bool {
+				return sess.IsClosed()
+			})
+		})
+	}
+}
+
+func TestOutboundSpaceSignalWaitsForEnqueueLock(t *testing.T) {
+	p := newTestPadding()
+	sess := newClientSession(newBlockingConn(), p, "", testLimits(), nil)
+	defer sess.Close()
+
+	sess.enqueueMu.Lock()
+	done := make(chan struct{})
+	go func() {
+		sess.signalOutboundSpace()
+		close(done)
+	}()
+	select {
+	case <-done:
+		sess.enqueueMu.Unlock()
+		t.Fatal("outbound space signal bypassed the enqueue lock")
+	case <-time.After(20 * time.Millisecond):
+	}
+	sess.enqueueMu.Unlock()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("outbound space signal did not finish after unlocking")
 	}
 }
