@@ -28,6 +28,8 @@ type Stream struct {
 	readDeadline  pipe.PipeDeadline
 	writeDeadline pipe.PipeDeadline
 
+	firstWritePadding atomic.Bool
+
 	stateMu         sync.Mutex
 	closed          bool
 	aborted         bool
@@ -53,6 +55,13 @@ func newStream(id uint32, sess *Session) *Stream {
 		readDeadline:  pipe.MakePipeDeadline(),
 		writeDeadline: pipe.MakePipeDeadline(),
 	}
+}
+
+// EnableFirstWritePadding marks the next application Write call for trigger
+// padding. The destination address written by Client.CreateProxy is not part
+// of that application write.
+func (s *Stream) EnableFirstWritePadding() {
+	s.firstWritePadding.Store(true)
 }
 
 func (s *Stream) startSynAckTimer(timeout time.Duration) {
@@ -268,6 +277,10 @@ func (s *Stream) Write(p []byte) (int, error) {
 	chunkSize := s.sess.maxWriteChunk()
 	written := 0
 	evicted := false
+	paddingLeft := 0
+	if s.firstWritePadding.CompareAndSwap(true, false) {
+		paddingLeft = 2
+	}
 	for written < len(p) {
 		select {
 		case <-s.writeDeadline.Wait():
@@ -279,6 +292,7 @@ func (s *Stream) Write(p []byte) (int, error) {
 		if len(chunk) > chunkSize {
 			chunk = chunk[:chunkSize]
 		}
+		streamPadding := paddingLeft > 0
 
 		s.stateMu.Lock()
 		if s.closed {
@@ -289,9 +303,12 @@ func (s *Stream) Write(p []byte) (int, error) {
 			}
 			return written, err
 		}
-		wait, err := s.sess.enqueueStreamDataWait(s, chunk)
+		wait, err := s.sess.enqueueStreamDataWait(s, chunk, streamPadding)
 		s.stateMu.Unlock()
 		if err == nil {
+			if streamPadding {
+				paddingLeft--
+			}
 			written += len(chunk)
 			continue
 		}

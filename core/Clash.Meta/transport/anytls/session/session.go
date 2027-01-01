@@ -19,7 +19,10 @@ import (
 	"github.com/metacubex/mihomo/transport/anytls/util"
 )
 
-const maxFrameDataLen = 0xFFFF
+const (
+	maxFrameDataLen          = 0xFFFF
+	streamPaddingBudgetBytes = 64 << 10
+)
 
 var (
 	errTooManyStreams = errors.New("anytls: too many streams")
@@ -27,14 +30,15 @@ var (
 )
 
 type outboundItem struct {
-	cmd        byte
-	sid        uint32
-	data       []byte
-	stream     *Stream
-	cost       int64
-	buffered   bool
-	control    bool
-	closeAfter bool
+	cmd           byte
+	sid           uint32
+	data          []byte
+	stream        *Stream
+	cost          int64
+	buffered      bool
+	control       bool
+	closeAfter    bool
+	streamPadding bool
 }
 
 type inboundChunk struct {
@@ -57,8 +61,9 @@ type Session struct {
 	closingAfterFlush bool
 
 	// The following fields are owned by the single writer goroutine.
-	sendPadding bool
-	pktCounter  uint32
+	sendPadding         bool
+	pktCounter          uint32
+	streamPaddingBudget int64
 
 	streamId atomic.Uint32
 
@@ -105,20 +110,21 @@ func newClientSession(conn net.Conn, _padding *atomic.Pointer[padding.PaddingFac
 		global = newGlobalBudget(limits.GlobalBufferBytes)
 	}
 	s := &Session{
-		conn:           conn,
-		isClient:       true,
-		sendPadding:    true,
-		buffering:      true,
-		padding:        _padding,
-		clientMetadata: clientMetadata,
-		limits:         limits,
-		account:        newBufferAccount(limits, global),
-		outQ:           newQueue[outboundItem](),
-		outSpace:       make(chan struct{}),
-		streams:        make(map[uint32]*Stream),
-		draining:       make(map[*Stream]struct{}),
-		die:            make(chan struct{}),
-		synAckTimeout:  3 * time.Second,
+		conn:                conn,
+		isClient:            true,
+		sendPadding:         true,
+		buffering:           true,
+		streamPaddingBudget: streamPaddingBudgetBytes,
+		padding:             _padding,
+		clientMetadata:      clientMetadata,
+		limits:              limits,
+		account:             newBufferAccount(limits, global),
+		outQ:                newQueue[outboundItem](),
+		outSpace:            make(chan struct{}),
+		streams:             make(map[uint32]*Stream),
+		draining:            make(map[*Stream]struct{}),
+		die:                 make(chan struct{}),
+		synAckTimeout:       3 * time.Second,
 	}
 	return s
 }
@@ -161,9 +167,10 @@ func (s *Session) Run() {
 	}
 
 	settings := util.StringMap{
-		"v":           "2",
-		"client":      s.clientMetadata,
-		"padding-md5": s.padding.Load().Md5,
+		"v":              "2",
+		"client":         s.clientMetadata,
+		"padding-md5":    s.padding.Load().Md5,
+		"server-padding": "1",
 	}
 	if err := s.enqueueControl(cmdSettings, 0, settings.ToBytes()); err != nil {
 		s.closeWithError(err)
@@ -506,16 +513,17 @@ func (s *Session) maxWriteChunk() int {
 	return int(n)
 }
 
-func (s *Session) enqueueStreamDataWait(st *Stream, data []byte) (<-chan struct{}, error) {
+func (s *Session) enqueueStreamDataWait(st *Stream, data []byte, streamPadding bool) (<-chan struct{}, error) {
 	s.enqueueMu.Lock()
 	if s.IsClosed() {
 		s.enqueueMu.Unlock()
 		return nil, s.sessionErr()
 	}
 	err := s.enqueueLocked(outboundItem{
-		cmd:  cmdPSH,
-		sid:  st.id,
-		data: data,
+		cmd:           cmdPSH,
+		sid:           st.id,
+		data:          data,
+		streamPadding: streamPadding,
 	}, st, false)
 	var wait <-chan struct{}
 	if err == errOutboundQueueFull || err == errStreamQueueLimit {
@@ -695,7 +703,12 @@ func (s *Session) writeLoop() {
 			raw = appendFrameBytes(raw, p.cmd, p.sid, p.data)
 		}
 		raw = appendFrameBytes(raw, item.cmd, item.sid, item.data)
-		err := s.writePadded(raw)
+		var err error
+		if item.streamPadding {
+			err = s.writeStreamPadding(raw)
+		} else {
+			err = s.writePadded(raw)
+		}
 
 		for _, p := range pending {
 			s.releaseOutboundItem(p)
@@ -730,6 +743,139 @@ func appendFrameBytes(dst []byte, cmd byte, sid uint32, data []byte) []byte {
 	dst = binary.BigEndian.AppendUint16(dst, uint16(len(data)))
 	dst = append(dst, data...)
 	return dst
+}
+
+var defaultStreamPaddingFactory = padding.NewPaddingFactory(padding.DefaultPaddingScheme)
+
+func validTriggerPaddingSizes(sizes []int) bool {
+	if len(sizes) == 0 {
+		return false
+	}
+	for _, size := range sizes {
+		if size == padding.CheckMark {
+			continue
+		}
+		if size <= headerOverHeadSize || size >= 8192 {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Session) streamTriggerPaddingSizes() []int {
+	if f := s.padding.Load(); f != nil {
+		if sizes := f.GenerateRecordPayloadSizes(2); validTriggerPaddingSizes(sizes) {
+			return sizes
+		}
+	}
+	if defaultStreamPaddingFactory != nil {
+		if sizes := defaultStreamPaddingFactory.GenerateRecordPayloadSizes(2); validTriggerPaddingSizes(sizes) {
+			return sizes
+		}
+	}
+	return nil
+}
+
+func estimatePaddingWaste(total int, sizes []int) (int64, bool) {
+	remain := total
+	var waste int64
+	for _, l := range sizes {
+		if l == padding.CheckMark {
+			if remain == 0 {
+				break
+			}
+			continue
+		}
+		if l <= headerOverHeadSize || l >= 8192 {
+			return 0, false
+		}
+		if remain > l {
+			remain -= l
+		} else if remain > 0 {
+			if pad := l - remain - headerOverHeadSize; pad > 0 {
+				waste += int64(pad + headerOverHeadSize)
+			}
+			remain = 0
+		} else {
+			waste += int64(l + headerOverHeadSize)
+		}
+	}
+	return waste, true
+}
+
+func buildPaddingRecords(b []byte, sizes []int) ([][]byte, int64, bool) {
+	remain := b
+	records := make([][]byte, 0, len(sizes))
+	var waste int64
+	for _, l := range sizes {
+		if l == padding.CheckMark {
+			if len(remain) == 0 {
+				break
+			}
+			continue
+		}
+		if l <= headerOverHeadSize || l >= 8192 {
+			return nil, 0, false
+		}
+		if len(remain) > l {
+			records = append(records, remain[:l])
+			remain = remain[l:]
+		} else if len(remain) > 0 {
+			paddingLen := l - len(remain) - headerOverHeadSize
+			if paddingLen > 0 {
+				p := make([]byte, headerOverHeadSize+paddingLen)
+				p[0] = cmdWaste
+				binary.BigEndian.PutUint32(p[1:5], 0)
+				binary.BigEndian.PutUint16(p[5:7], uint16(paddingLen))
+				rec := make([]byte, 0, len(remain)+len(p))
+				rec = append(rec, remain...)
+				rec = append(rec, p...)
+				records = append(records, rec)
+				waste += int64(len(p))
+			} else {
+				records = append(records, remain)
+			}
+			remain = nil
+		} else {
+			p := make([]byte, headerOverHeadSize+l)
+			p[0] = cmdWaste
+			binary.BigEndian.PutUint32(p[1:5], 0)
+			binary.BigEndian.PutUint16(p[5:7], uint16(l))
+			records = append(records, p)
+			waste += int64(len(p))
+		}
+	}
+	if len(remain) > 0 {
+		records = append(records, remain)
+	}
+	return records, waste, true
+}
+
+// writeStreamPadding applies a per-stream trigger padding without touching the
+// session-global packet counter or disabling the initial session padding.
+func (s *Session) writeStreamPadding(b []byte) error {
+	if !s.isClient || s.streamPaddingBudget <= 0 {
+		_, err := s.conn.Write(b)
+		return err
+	}
+	sizes := s.streamTriggerPaddingSizes()
+	if len(sizes) == 0 {
+		_, err := s.conn.Write(b)
+		return err
+	}
+	waste, valid := estimatePaddingWaste(len(b), sizes)
+	records, builtWaste, built := buildPaddingRecords(b, sizes)
+	if !valid || !built || len(records) == 0 || waste != builtWaste || waste > s.streamPaddingBudget {
+		_, err := s.conn.Write(b)
+		return err
+	}
+	for _, record := range records {
+		if _, err := s.conn.Write(record); err != nil {
+			return err
+		}
+	}
+	s.streamPaddingBudget -= waste
+	return nil
 }
 
 // writePadded applies the original padding state machine. It is only called

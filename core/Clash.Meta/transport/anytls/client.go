@@ -95,6 +95,10 @@ func NewClient(ctx context.Context, config ClientConfig) *Client {
 }
 
 func (c *Client) CreateProxy(ctx context.Context, destination M.Socksaddr) (net.Conn, error) {
+	return c.createProxy(ctx, destination, true)
+}
+
+func (c *Client) createProxy(ctx context.Context, destination M.Socksaddr, enableFirstWritePadding bool) (net.Conn, error) {
 	conn, err := c.sessionClient.CreateStream(ctx)
 	if err != nil {
 		return nil, err
@@ -104,6 +108,11 @@ func (c *Client) CreateProxy(ctx context.Context, destination M.Socksaddr) (net.
 		conn.Close()
 		return nil, err
 	}
+	if enableFirstWritePadding {
+		if st, ok := conn.(*session.Stream); ok {
+			st.EnableFirstWritePadding()
+		}
+	}
 	return conn, nil
 }
 
@@ -111,7 +120,7 @@ func (c *Client) CreateProxy(ctx context.Context, destination M.Socksaddr) (net.
 // UoT framing. The returned connection keeps datagram boundaries and drops
 // only individual datagrams when its bounded queues are full.
 func (c *Client) CreatePacketConn(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
-	conn, err := c.CreateProxy(ctx, uot.RequestDestination(2))
+	conn, err := c.createProxy(ctx, uot.RequestDestination(2), false)
 	if err != nil {
 		return nil, err
 	}

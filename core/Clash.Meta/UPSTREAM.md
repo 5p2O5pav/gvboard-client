@@ -47,3 +47,5 @@ go test ./...
 2027-01-01：客户端新增 AnyTLS 多路复用，顶层配置 `anytls-multiplex` 默认开启，`anytls-multiplex-max-streams` 默认 16。优先将新流复用到未达到软上限的活跃会话，达到软上限后新建会话；单代理可用 `multiplex`、`multiplex-max-streams` 覆盖，`disable-reuse: true` 时禁用多路复用。
 
 2027-01-02：AnyTLS 客户端缓存服务端下发的填充方案。按 `server:port + sha256(password)` 生成 key，持久化到内核 HomeDir 下的 `anytls-padding-cache.json`；启动/创建客户端时优先使用上次缓存的方案，收到服务端 `cmdUpdatePaddingScheme` 并校验成功后同步写回缓存。缓存文件损坏、条目非法或缺失时回退默认方案；服务端方案变化时仍通过协议 md5 校验自动刷新缓存。
+
+2027-01-02：AnyTLS 客户端在 `cmdSettings` 中声明 `server-padding=1`；多路复用会话内，每个新 stream 的首个客户端应用数据 Write 最多对前 2 个 PSH 做触发式填充，使用方案中的 `2=` 区间（缺失时回退内置默认方案），不再重置会话级 `pktCounter`/`sendPadding`，每个会话新增填充预算 64 KiB；UDP/UoT 不参与该触发填充。原有会话开头 padding 保持不变。
