@@ -12,16 +12,11 @@ class AccountPageSnapshot {
     required this.overview,
     required this.plans,
     required this.savedAt,
-    this.siteUrl = '',
   });
 
   final GvboardInviteOverview overview;
   final List<Map<String, dynamic>> plans;
   final DateTime savedAt;
-
-  /// 后端管理端"站点网址"（变化频率极低，随快照一起进缓存，
-  /// 命中缓存时不再单独请求），用于邀请链接的第二级回退拼接。
-  final String siteUrl;
 
   /// 缓存的有效期：超过后每次显示账号页都尝试静默更新。
   static const maxAge = Duration(hours: 24);
@@ -34,7 +29,6 @@ class AccountPageSnapshot {
     'overview': overview.toJson(),
     'plans': plans,
     'saved_at': savedAt.millisecondsSinceEpoch,
-    'site_url': siteUrl,
   };
 
   /// 解析失败返回 null，调用方当作无缓存处理。
@@ -53,7 +47,6 @@ class AccountPageSnapshot {
             if (plan is Map<String, dynamic>) plan,
         ],
         savedAt: DateTime.fromMillisecondsSinceEpoch(savedAt.toInt()),
-        siteUrl: json['site_url'] is String ? json['site_url'] as String : '',
       );
     } on Object {
       return null;

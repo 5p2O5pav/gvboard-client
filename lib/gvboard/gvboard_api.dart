@@ -152,19 +152,6 @@ class GvboardApi {
     );
   }
 
-  /// 后端管理端"站点网址"（站点设置 app_url，经公开接口 /site 下发）。
-  /// 未填写时返回空串；拿不到时由调用方回退（裸邀请码），不阻塞业务。
-  Future<String> siteUrl() async {
-    final site = await _request<Map<String, dynamic>>(
-      '/site',
-      method: 'GET',
-      authenticated: false,
-    );
-    final info = site['site'];
-    final url = info is Map ? info['url'] : null;
-    return url is String ? url.trim() : '';
-  }
-
   void selectApi(String? id) {
     if (id == null) return;
     final index = config.apis.indexWhere((api) => api.id == id);
@@ -436,9 +423,53 @@ class GvboardApi {
     return _request<Map<String, dynamic>>('/user/invite/codes');
   }
 
-  Future<List<Map<String, dynamic>>> tickets() async {
+  Future<List<GvboardTicket>> tickets() async {
     final data = await _request<List<dynamic>>('/user/tickets', method: 'GET');
-    return data.whereType<Map<String, dynamic>>().toList();
+    return [
+      for (final item in data)
+        if (item is Map<String, dynamic>) GvboardTicket.fromJson(item),
+    ];
+  }
+
+  /// 工单详情（含按时间正序的全部消息）。
+  Future<GvboardTicket> ticket(int id) async {
+    return GvboardTicket.fromJson(
+      await _request<Map<String, dynamic>>('/user/tickets/$id', method: 'GET'),
+    );
+  }
+
+  /// 新建工单。同一用户同时只能有一个未关闭工单，违规时服务端返回
+  /// “There are other unresolved tickets”。
+  Future<GvboardTicket> createTicket({
+    required String subject,
+    required int level,
+    required String message,
+    int? subscriptionId,
+  }) async {
+    return GvboardTicket.fromJson(
+      await _request<Map<String, dynamic>>(
+        '/user/tickets',
+        data: {
+          'subject': subject,
+          'level': level,
+          'message': message,
+          'subscription_id': ?subscriptionId,
+        },
+      ),
+    );
+  }
+
+  /// 回复工单：客服回复前不能连续发送（服务端限制）。
+  Future<void> replyTicket(int id, {required String message}) async {
+    await _request<Object>(
+      '/user/tickets/$id/reply',
+      data: {'message': message},
+    );
+  }
+
+  /// 关闭工单。
+  Future<void> closeTicket(int id) async {
+    await _request<Object>('/user/tickets/$id/close');
   }
 
   Future<T> _request<T>(

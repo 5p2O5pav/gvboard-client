@@ -216,3 +216,77 @@ class GvboardNotice {
     );
   }
 }
+
+/// 工单消息：客服与用户都在一个工单里对话，`isMe` 区分方向。
+class GvboardTicketMessage {
+  const GvboardTicketMessage({
+    required this.id,
+    required this.message,
+    required this.createdAt,
+    this.isMe = false,
+  });
+
+  final int id;
+  final String message;
+  final int createdAt;
+
+  /// true 为当前用户发送的消息，false 为客服回复。
+  final bool isMe;
+
+  factory GvboardTicketMessage.fromJson(Map<String, dynamic> json) =>
+      GvboardTicketMessage(
+        id: (json['id'] as num?)?.toInt() ?? 0,
+        message: json['message'] as String? ?? '',
+        createdAt: (json['created_at'] as num?)?.toInt() ?? 0,
+        isMe: json['is_me'] as bool? ?? false,
+      );
+}
+
+/// 工单：状态 0 开放 / 1 已关闭；回复状态 0 待客服回复 / 1 已回复；
+/// 优先级 0 低 / 1 中 / 2 高。[messages] 仅详情接口返回。
+class GvboardTicket {
+  const GvboardTicket({
+    required this.id,
+    required this.subject,
+    required this.level,
+    required this.status,
+    required this.replyStatus,
+    required this.createdAt,
+    required this.updatedAt,
+    this.subscriptionId,
+    this.messages = const [],
+  });
+
+  final int id;
+  final String subject;
+  final int level;
+  final int status;
+  final int replyStatus;
+  final int? subscriptionId;
+  final int createdAt;
+  final int updatedAt;
+  final List<GvboardTicketMessage> messages;
+
+  bool get isOpen => status == 0;
+
+  factory GvboardTicket.fromJson(Map<String, dynamic> json) {
+    final messages = json['messages'];
+    return GvboardTicket(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      subject: json['subject'] as String? ?? '',
+      level: (json['level'] as num?)?.toInt() ?? 0,
+      status: (json['status'] as num?)?.toInt() ?? 0,
+      replyStatus: (json['reply_status'] as num?)?.toInt() ?? 0,
+      subscriptionId: (json['subscription_id'] as num?)?.toInt(),
+      createdAt: (json['created_at'] as num?)?.toInt() ?? 0,
+      updatedAt: (json['updated_at'] as num?)?.toInt() ?? 0,
+      messages: messages is List
+          ? [
+              for (final item in messages)
+                if (item is Map<String, dynamic>)
+                  GvboardTicketMessage.fromJson(item),
+            ]
+          : const [],
+    );
+  }
+}

@@ -6,9 +6,10 @@ import 'dart:math';
 ///
 /// - 模板包含 `{code}` 时替换占位符；
 /// - 模板不含 `{code}` 时把（编码后的）邀请码追加到模板末尾；
-/// - 模板为空时回退到后端站点网址（管理端"站点网址"设置）+ `#/register?code=`
-///   的注册页，与 Web 端 `Invite.vue` 的拼法一致；
-/// - 站点网址也未填写时返回裸邀请码（保持旧行为）。
+/// - 模板为空时回退到打包时 branding.yaml 填写的 `website_url`
+///   （[fallbackSiteUrl]）+ `/#/register?code=` 的注册页，保留
+///   website_url 自带的路径，子目录部署的 Web 端同样命中；
+/// - website_url 也未填写时返回裸邀请码。
 String buildInviteLink({
   required String template,
   required String fallbackSiteUrl,
@@ -23,9 +24,14 @@ String buildInviteLink({
         ? trimmed.replaceAll('{code}', encoded)
         : '$trimmed$encoded';
   }
-  final siteUrl = fallbackSiteUrl.trim().replaceAll(RegExp(r'/+$'), '');
+  // 尾斜杠归一化：无论 website_url 是否带路径、是否以 / 结尾，都拼出
+  // 单斜杠的 `/#/register?code=`。
+  final siteUrl = fallbackSiteUrl.trim();
   if (siteUrl.isEmpty) return cleaned;
-  return '$siteUrl/#/register?code=$encoded';
+  final prefix = siteUrl.endsWith('/')
+      ? siteUrl.substring(0, siteUrl.length - 1)
+      : siteUrl;
+  return '$prefix/#/register?code=$encoded';
 }
 
 /// 分享话术：复制后可直接发给好友。

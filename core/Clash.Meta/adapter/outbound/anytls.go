@@ -15,7 +15,6 @@ import (
 	"github.com/metacubex/mihomo/transport/vmess"
 
 	M "github.com/metacubex/sing/common/metadata"
-	"github.com/metacubex/sing/common/uot"
 )
 
 type AnyTLS struct {
@@ -48,6 +47,12 @@ type AnyTLSOption struct {
 	IdleSessionTimeout       int              `proxy:"idle-session-timeout,omitempty"`
 	MinIdleSession           int              `proxy:"min-idle-session,omitempty"`
 	DisableReuse             bool             `proxy:"disable-reuse,omitempty"`
+	MaxStreamsPerSession     int              `proxy:"max-streams-per-session,omitempty"`
+	MaxStreamQueueBytes      int64            `proxy:"max-stream-queue-bytes,omitempty"`
+	MaxSessionBufferedBytes  int64            `proxy:"max-session-buffered-bytes,omitempty"`
+	MaxOutboundQueueBytes    int64            `proxy:"max-outbound-queue-bytes,omitempty"`
+	MaxQueueItems            int              `proxy:"max-queue-items,omitempty"`
+	GlobalBufferBytes        int64            `proxy:"global-buffer-bytes,omitempty"`
 }
 
 func (t *AnyTLS) DialContext(ctx context.Context, metadata *C.Metadata) (_ C.Conn, err error) {
@@ -63,15 +68,13 @@ func (t *AnyTLS) ListenPacketContext(ctx context.Context, metadata *C.Metadata) 
 		return nil, err
 	}
 
-	// create tcp
-	c, err := t.client.CreateProxy(ctx, uot.RequestDestination(2))
+	// create uot on tcp with datagram-aware bounded queues
+	destination := M.SocksaddrFromNet(metadata.UDPAddr())
+	pc, err := t.client.CreatePacketConn(ctx, destination)
 	if err != nil {
 		return nil, err
 	}
-
-	// create uot on tcp
-	destination := M.SocksaddrFromNet(metadata.UDPAddr())
-	return NewPacketConn(N.NewThreadSafePacketConn(uot.NewLazyConn(c, uot.Request{Destination: destination})), t), nil
+	return NewPacketConn(N.NewThreadSafePacketConn(pc), t), nil
 }
 
 // SupportUOT implements C.ProxyAdapter
@@ -120,6 +123,12 @@ func NewAnyTLS(option AnyTLSOption) (*AnyTLS, error) {
 		IdleSessionTimeout:       time.Duration(option.IdleSessionTimeout) * time.Second,
 		MinIdleSession:           option.MinIdleSession,
 		DisableReuse:             option.DisableReuse,
+		MaxStreamsPerSession:     option.MaxStreamsPerSession,
+		MaxStreamQueueBytes:      option.MaxStreamQueueBytes,
+		MaxSessionBufferedBytes:  option.MaxSessionBufferedBytes,
+		MaxOutboundQueueBytes:    option.MaxOutboundQueueBytes,
+		MaxQueueItems:            option.MaxQueueItems,
+		GlobalBufferBytes:        option.GlobalBufferBytes,
 	}
 	echConfig, err := option.ECHOpts.Parse()
 	if err != nil {

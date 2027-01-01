@@ -15,6 +15,7 @@ import (
 
 	M "github.com/metacubex/sing/common/metadata"
 	N "github.com/metacubex/sing/common/network"
+	"github.com/metacubex/sing/common/uot"
 )
 
 type ClientConfig struct {
@@ -24,6 +25,12 @@ type ClientConfig struct {
 	IdleSessionTimeout       time.Duration
 	MinIdleSession           int
 	DisableReuse             bool
+	MaxStreamsPerSession     int
+	MaxStreamQueueBytes      int64
+	MaxSessionBufferedBytes  int64
+	MaxOutboundQueueBytes    int64
+	MaxQueueItems            int
+	GlobalBufferBytes        int64
 	Server                   M.Socksaddr
 	Dialer                   N.Dialer
 	TLSConfig                *vmess.TLSConfig
@@ -48,7 +55,15 @@ func NewClient(ctx context.Context, config ClientConfig) *Client {
 	}
 	// Initialize the padding state of this client
 	padding.UpdatePaddingScheme(padding.DefaultPaddingScheme, &c.padding)
-	c.sessionClient = session.NewClient(ctx, c.createOutboundTLSConnection, &c.padding, config.ClientMetadata, config.IdleSessionCheckInterval, config.IdleSessionTimeout, config.MinIdleSession, config.DisableReuse)
+	limits := session.Limits{
+		MaxStreamsPerSession:    config.MaxStreamsPerSession,
+		MaxStreamQueueBytes:     config.MaxStreamQueueBytes,
+		MaxSessionBufferedBytes: config.MaxSessionBufferedBytes,
+		MaxOutboundQueueBytes:   config.MaxOutboundQueueBytes,
+		MaxQueueItems:           config.MaxQueueItems,
+		GlobalBufferBytes:       config.GlobalBufferBytes,
+	}
+	c.sessionClient = session.NewClient(ctx, c.createOutboundTLSConnection, &c.padding, config.ClientMetadata, config.IdleSessionCheckInterval, config.IdleSessionTimeout, config.MinIdleSession, config.DisableReuse, limits)
 	return c
 }
 
@@ -63,6 +78,17 @@ func (c *Client) CreateProxy(ctx context.Context, destination M.Socksaddr) (net.
 		return nil, err
 	}
 	return conn, nil
+}
+
+// CreatePacketConn creates a UDP-over-TCP packet connection using the AnyTLS
+// UoT framing. The returned connection keeps datagram boundaries and drops
+// only individual datagrams when its bounded queues are full.
+func (c *Client) CreatePacketConn(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
+	conn, err := c.CreateProxy(ctx, uot.RequestDestination(2))
+	if err != nil {
+		return nil, err
+	}
+	return newUOTPacketConn(conn, destination), nil
 }
 
 func (c *Client) createOutboundTLSConnection(ctx context.Context) (net.Conn, error) {

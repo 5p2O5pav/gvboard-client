@@ -37,6 +37,23 @@ cd gvboard-client
 
 修改内核后至少运行 `cd core && go test ./...`、对应平台构建，以及会扫描 `core/Clash.Meta` 源码的 Dart 测试（如 `test/providers/custom_state_test.dart`、`test/models/tun_test.dart`、`test/models/dns_override_test.dart`）。第三方 Go 依赖仍通过 `GOPROXY` 获取，不随仓库离线打包。
 
+### AnyTLS 客户端隔离
+
+`core/Clash.Meta/transport/anytls/` 已按有界队列模型改造：慢流只影响自身，所有帧由会话唯一写协程发送，SYNACK 超时、服务端拒绝和单流读取错误不会关闭整个会话。TCP 发送队列满时对写入方施加背压，避免正常大文件传输被截断；UoT 在队列满时按数据报丢弃。协议与旧版端点完全兼容。
+
+可在 AnyTLS 代理 YAML 中用以下字段覆盖默认上限（省略或写 0 使用默认值）：
+
+| 字段 | 默认值 |
+|---|---:|
+| `max-streams-per-session` | 256 |
+| `max-stream-queue-bytes` | 131072 |
+| `max-session-buffered-bytes` | 4194304 |
+| `max-outbound-queue-bytes` | 2097152 |
+| `max-queue-items` | 256 |
+| `global-buffer-bytes` | 134217728 |
+
+相关测试位于 `core/Clash.Meta/transport/anytls/session/session_test.go` 和 `core/Clash.Meta/transport/anytls/uot_test.go`。
+
 ### 2. 确认 Actions 权限
 
 进入 Fork 后的仓库：
@@ -111,7 +128,6 @@ Windows 会生成：
 | `KEY_ALIAS` | keystore 中的 alias |
 | `STORE_PASSWORD` | keystore 密码 |
 | `KEY_PASSWORD` | alias 对应的 key 密码 |
-
 
 PowerShell 将 keystore 转成 Base64 的示例：
 

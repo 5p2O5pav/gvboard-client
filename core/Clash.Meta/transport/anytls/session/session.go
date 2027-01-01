@@ -3,83 +3,159 @@ package session
 import (
 	"crypto/md5"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"runtime/debug"
 	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/metacubex/mihomo/common/buf"
-	"github.com/metacubex/mihomo/common/pool"
 	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/transport/anytls/padding"
 	"github.com/metacubex/mihomo/transport/anytls/util"
 )
 
+const maxFrameDataLen = 0xFFFF
+
+var (
+	errTooManyStreams = errors.New("anytls: too many streams")
+	errSynAckTimeout  = errors.New("anytls: waiting for SYNACK timed out")
+)
+
+type outboundItem struct {
+	cmd        byte
+	sid        uint32
+	data       []byte
+	stream     *Stream
+	cost       int64
+	buffered   bool
+	control    bool
+	closeAfter bool
+}
+
+type inboundChunk struct {
+	data []byte
+	cost int64
+}
+
 type Session struct {
 	conn     net.Conn
-	connLock sync.Mutex
+	isClient bool
 
+	limits  Limits
+	account *bufferAccount
+
+	outQ              *queue[outboundItem]
+	enqueueMu         sync.Mutex
+	outSpace          chan struct{}
+	outWaiters        atomic.Int32
+	buffering         bool
+	closingAfterFlush bool
+
+	// The following fields are owned by the single writer goroutine.
+	sendPadding bool
+	pktCounter  uint32
+
+	streamId atomic.Uint32
+
+	streamsMu  sync.Mutex
 	streams    map[uint32]*Stream
-	streamId   atomic.Uint32
-	streamLock sync.RWMutex
+	draining   map[*Stream]struct{}
+	everOpened bool
+	onIdle     func()
+
+	peerVersion atomic.Uint32
 
 	dieOnce sync.Once
 	die     chan struct{}
+	errMu   sync.RWMutex
+	err     error
+
 	dieHook func()
 
-	synDone     func()
-	synDoneLock sync.Mutex
-
-	// pool
+	// pool metadata, protected by the owning client
 	seq       uint64
 	idleSince time.Time
-	padding   *atomic.Pointer[padding.PaddingFactory]
+	pooled    bool
 
-	peerVersion byte
+	padding *atomic.Pointer[padding.PaddingFactory]
 
 	// client
-	isClient       bool
-	sendPadding    bool
-	buffering      bool
-	buffer         []byte
-	pktCounter     atomic.Uint32
 	clientMetadata string
 
 	// server
 	onNewStream func(stream *Stream)
+
+	synAckTimeout time.Duration
 }
 
 func NewClientSession(conn net.Conn, _padding *atomic.Pointer[padding.PaddingFactory], clientMetadata string) *Session {
+	limits := Limits{}.normalized()
+	return newClientSession(conn, _padding, clientMetadata, limits, newGlobalBudget(limits.GlobalBufferBytes))
+}
+
+func newClientSession(conn net.Conn, _padding *atomic.Pointer[padding.PaddingFactory], clientMetadata string, limits Limits, global *globalBudget) *Session {
+	limits = limits.normalized()
+	if global == nil {
+		global = newGlobalBudget(limits.GlobalBufferBytes)
+	}
 	s := &Session{
 		conn:           conn,
 		isClient:       true,
 		sendPadding:    true,
+		buffering:      true,
 		padding:        _padding,
 		clientMetadata: clientMetadata,
+		limits:         limits,
+		account:        newBufferAccount(limits, global),
+		outQ:           newQueue[outboundItem](),
+		outSpace:       make(chan struct{}),
+		streams:        make(map[uint32]*Stream),
+		draining:       make(map[*Stream]struct{}),
+		die:            make(chan struct{}),
+		synAckTimeout:  3 * time.Second,
 	}
-	s.die = make(chan struct{})
-	s.streams = make(map[uint32]*Stream)
 	return s
 }
 
 func NewServerSession(conn net.Conn, onNewStream func(stream *Stream), _padding *atomic.Pointer[padding.PaddingFactory]) *Session {
-	s := &Session{
-		conn:        conn,
-		onNewStream: onNewStream,
-		padding:     _padding,
+	limits := Limits{}.normalized()
+	return newServerSession(conn, onNewStream, _padding, limits, newGlobalBudget(limits.GlobalBufferBytes))
+}
+
+func newServerSession(conn net.Conn, onNewStream func(stream *Stream), _padding *atomic.Pointer[padding.PaddingFactory], limits Limits, global *globalBudget) *Session {
+	limits = limits.normalized()
+	if global == nil {
+		global = newGlobalBudget(limits.GlobalBufferBytes)
 	}
-	s.die = make(chan struct{})
-	s.streams = make(map[uint32]*Stream)
+	s := &Session{
+		conn:          conn,
+		onNewStream:   onNewStream,
+		padding:       _padding,
+		limits:        limits,
+		account:       newBufferAccount(limits, global),
+		outQ:          newQueue[outboundItem](),
+		outSpace:      make(chan struct{}),
+		streams:       make(map[uint32]*Stream),
+		draining:      make(map[*Stream]struct{}),
+		die:           make(chan struct{}),
+		synAckTimeout: 3 * time.Second,
+	}
 	return s
 }
 
 func (s *Session) Run() {
+	go s.writeLoop()
 	if !s.isClient {
-		s.recvLoop()
+		if err := s.recvLoop(); err != nil {
+			s.closeWithError(err)
+		} else {
+			s.closeWithError(io.EOF)
+		}
 		return
 	}
 
@@ -88,12 +164,17 @@ func (s *Session) Run() {
 		"client":      s.clientMetadata,
 		"padding-md5": s.padding.Load().Md5,
 	}
-	f := newFrame(cmdSettings, 0)
-	f.data = settings.ToBytes()
-	s.buffering = true
-	s.writeControlFrame(f)
-
-	go s.recvLoop()
+	if err := s.enqueueControl(cmdSettings, 0, settings.ToBytes()); err != nil {
+		s.closeWithError(err)
+		return
+	}
+	go func() {
+		if err := s.recvLoop(); err != nil {
+			s.closeWithError(err)
+		} else {
+			s.closeWithError(io.EOF)
+		}
+	}()
 }
 
 // IsClosed does a safe check to see if we have shutdown
@@ -106,66 +187,602 @@ func (s *Session) IsClosed() bool {
 	}
 }
 
-// Close is used to close the session and all streams.
-func (s *Session) Close() error {
-	var once bool
-	s.dieOnce.Do(func() {
-		_ = s.conn.SetDeadline(time.Now())
-		close(s.die)
-		once = true
-	})
-	if once {
-		if s.dieHook != nil {
-			s.dieHook()
-			s.dieHook = nil
-		}
-		s.streamLock.Lock()
-		for _, stream := range s.streams {
-			stream.closeLocally()
-		}
-		s.streams = make(map[uint32]*Stream)
-		s.streamLock.Unlock()
-		return s.conn.Close()
-	} else {
+func (s *Session) sessionErr() error {
+	s.errMu.RLock()
+	err := s.err
+	s.errMu.RUnlock()
+	if err == nil {
 		return io.ErrClosedPipe
 	}
+	return err
 }
 
-// OpenStream is used to create a new stream for CLIENT
+// Close closes the session and all streams. It is safe to call multiple times.
+func (s *Session) Close() error {
+	if s.IsClosed() {
+		return io.ErrClosedPipe
+	}
+	s.closeWithError(io.ErrClosedPipe)
+	return nil
+}
+
+func (s *Session) closeWithError(err error) {
+	if err == nil {
+		err = io.ErrClosedPipe
+	}
+	s.dieOnce.Do(func() {
+		s.errMu.Lock()
+		s.err = err
+		s.errMu.Unlock()
+
+		close(s.die)
+		_ = s.conn.SetDeadline(time.Now())
+		_ = s.conn.Close()
+
+		// Prevent producers from enqueueing anything after the queue is aborted.
+		s.enqueueMu.Lock()
+		items := s.outQ.abort(err)
+		s.enqueueMu.Unlock()
+		s.releaseOutbound(items)
+
+		s.streamsMu.Lock()
+		active := make([]*Stream, 0, len(s.streams))
+		for _, st := range s.streams {
+			active = append(active, st)
+		}
+		draining := make([]*Stream, 0, len(s.draining))
+		for st := range s.draining {
+			draining = append(draining, st)
+		}
+		s.streams = make(map[uint32]*Stream)
+		s.draining = make(map[*Stream]struct{})
+		hook := s.dieHook
+		s.dieHook = nil
+		s.streamsMu.Unlock()
+
+		for _, st := range active {
+			st.abortFromSession(err)
+		}
+		for _, st := range draining {
+			st.abortFromSession(err)
+		}
+		if hook != nil {
+			hook()
+		}
+	})
+}
+
+// OpenStream is used to create a new stream for CLIENT.
 func (s *Session) OpenStream() (*Stream, error) {
 	if s.IsClosed() {
-		return nil, io.ErrClosedPipe
+		return nil, s.sessionErr()
 	}
 
 	sid := s.streamId.Add(1)
-	stream := newStream(sid, s)
-
-	if sid >= 2 && s.peerVersion >= 2 {
-		s.synDoneLock.Lock()
-		if s.synDone != nil {
-			s.synDone()
-		}
-		s.synDone = util.NewDeadlineWatcher(time.Second*3, func() {
-			s.Close()
-		})
-		s.synDoneLock.Unlock()
-	}
-
-	if _, err := s.writeControlFrame(newFrame(cmdSYN, sid)); err != nil {
+	st := newStream(sid, s)
+	if err := s.registerStream(st); err != nil {
 		return nil, err
 	}
 
-	s.buffering = false // proxy Write it's SocksAddr to flush the buffer
-
-	s.streamLock.Lock()
-	defer s.streamLock.Unlock()
-	select {
-	case <-s.die:
-		return nil, io.ErrClosedPipe
-	default:
-		s.streams[sid] = stream
-		return stream, nil
+	if err := s.enqueueOpenSyn(sid); err != nil {
+		if errors.Is(err, errOutboundQueueFull) || errors.Is(err, errSessionClosed) {
+			s.closeWithError(err)
+		} else {
+			s.abortStream(st, err, false, true)
+		}
+		return nil, err
 	}
+
+	// The destination address PSH is written by the caller after OpenStream
+	// returns and is what flushes the buffered SYN. Waiting here would
+	// deadlock, so a per-stream timer enforces SYNACK without blocking.
+	if sid >= 2 && byte(s.peerVersion.Load()) >= 2 {
+		st.startSynAckTimer(s.synAckTimeout)
+	}
+	return st, nil
+}
+
+func (s *Session) onSynAckTimeout(st *Stream) {
+	s.abortStream(st, errSynAckTimeout, true, true)
+}
+
+func (s *Session) registerStream(st *Stream) error {
+	s.streamsMu.Lock()
+	defer s.streamsMu.Unlock()
+	if s.IsClosed() {
+		return s.sessionErr()
+	}
+	if _, exists := s.streams[st.id]; exists {
+		return errors.New("anytls: duplicate stream id")
+	}
+	if len(s.streams) >= s.limits.MaxStreamsPerSession {
+		return errTooManyStreams
+	}
+	s.streams[st.id] = st
+	s.everOpened = true
+	return nil
+}
+
+// detachStream removes a stream from the active map and reports whether this
+// transition made the session idle.
+func (s *Session) detachStream(sid uint32) (*Stream, func()) {
+	s.streamsMu.Lock()
+	st := s.streams[sid]
+	if st == nil {
+		s.streamsMu.Unlock()
+		return nil, nil
+	}
+	delete(s.streams, sid)
+	var idle func()
+	if s.everOpened && len(s.streams) == 0 && !s.IsClosed() {
+		idle = s.onIdle
+	}
+	s.streamsMu.Unlock()
+	return st, idle
+}
+
+func (s *Session) detachStreamPtr(st *Stream) func() {
+	s.streamsMu.Lock()
+	if s.streams[st.id] != st {
+		s.streamsMu.Unlock()
+		return nil
+	}
+	delete(s.streams, st.id)
+	var idle func()
+	if s.everOpened && len(s.streams) == 0 && !s.IsClosed() {
+		idle = s.onIdle
+	}
+	s.streamsMu.Unlock()
+	return idle
+}
+
+func (s *Session) hasActiveStreams() bool {
+	s.streamsMu.Lock()
+	active := len(s.streams) > 0
+	s.streamsMu.Unlock()
+	return active
+}
+
+func (s *Session) lookupStream(sid uint32) *Stream {
+	s.streamsMu.Lock()
+	st := s.streams[sid]
+	s.streamsMu.Unlock()
+	return st
+}
+
+func (s *Session) addDraining(st *Stream) bool {
+	s.streamsMu.Lock()
+	added := !s.IsClosed()
+	if added {
+		s.draining[st] = struct{}{}
+	}
+	s.streamsMu.Unlock()
+	return added
+}
+
+func (s *Session) removeDraining(st *Stream) {
+	s.streamsMu.Lock()
+	delete(s.draining, st)
+	s.streamsMu.Unlock()
+}
+
+func (s *Session) enqueueOpenSyn(sid uint32) error {
+	s.enqueueMu.Lock()
+	if s.IsClosed() {
+		s.enqueueMu.Unlock()
+		return s.sessionErr()
+	}
+	err := s.enqueueLocked(outboundItem{
+		cmd:      cmdSYN,
+		sid:      sid,
+		buffered: s.buffering,
+	}, nil, true)
+	// Proxy Write (the destination address) follows OpenStream and must flush
+	// the buffered settings/SYN frames.
+	s.buffering = false
+	s.enqueueMu.Unlock()
+	return err
+}
+
+func (s *Session) enqueueControl(cmd byte, sid uint32, data []byte) error {
+	s.enqueueMu.Lock()
+	if s.IsClosed() {
+		s.enqueueMu.Unlock()
+		return s.sessionErr()
+	}
+	err := s.enqueueLocked(outboundItem{
+		cmd:      cmd,
+		sid:      sid,
+		data:     data,
+		buffered: s.buffering,
+	}, nil, true)
+	s.enqueueMu.Unlock()
+	return err
+}
+
+func (s *Session) enqueueFIN(sid uint32) error {
+	return s.enqueueControl(cmdFIN, sid, nil)
+}
+
+// closeAfterFlush queues a barrier behind all previously accepted frames.
+// The session is closed by the writer after those frames (including FIN) have
+// been written. It is used by disable-reuse so the last response is not lost.
+func (s *Session) closeAfterFlush() {
+	s.enqueueMu.Lock()
+	if s.IsClosed() || s.closingAfterFlush {
+		s.enqueueMu.Unlock()
+		return
+	}
+	s.closingAfterFlush = true
+	err := s.enqueueLocked(outboundItem{closeAfter: true}, nil, true)
+	s.enqueueMu.Unlock()
+	if err != nil {
+		s.closeWithError(err)
+	}
+}
+
+// enqueueLocked reserves accounting, copies data and pushes one frame item.
+// s.enqueueMu must be held.
+func (s *Session) enqueueLocked(item outboundItem, st *Stream, control bool) error {
+	size := int64(len(item.data))
+	var err error
+	if control {
+		err = s.account.reserveControl(size)
+	} else {
+		err = s.account.reserve(st, size, true)
+	}
+	if err != nil {
+		return err
+	}
+	if len(item.data) > 0 {
+		cp := make([]byte, len(item.data))
+		copy(cp, item.data)
+		item.data = cp
+	} else {
+		item.data = nil
+	}
+	item.stream = st
+	item.cost = size
+	item.control = control
+	if !s.outQ.push(item) {
+		if control {
+			s.account.releaseControl(size)
+		} else {
+			s.account.release(st, size, true)
+		}
+		return errSessionClosed
+	}
+	return nil
+}
+
+func (s *Session) signalOutboundSpace() {
+	if s.outWaiters.Load() == 0 {
+		return
+	}
+	s.enqueueMu.Lock()
+	if s.outWaiters.Load() > 0 {
+		close(s.outSpace)
+		s.outSpace = make(chan struct{})
+	}
+	s.enqueueMu.Unlock()
+}
+
+// maxWriteChunk keeps a single queued chunk within all configured buffer
+// limits and the wire frame size so a large Write can always make progress
+// through backpressure instead of becoming an un-admittable item.
+func (s *Session) maxWriteChunk() int {
+	n := int64(maxFrameDataLen)
+	if s.limits.MaxStreamQueueBytes > 0 && s.limits.MaxStreamQueueBytes < n {
+		n = s.limits.MaxStreamQueueBytes
+	}
+	if s.limits.MaxOutboundQueueBytes > 0 && s.limits.MaxOutboundQueueBytes < n {
+		n = s.limits.MaxOutboundQueueBytes
+	}
+	if s.limits.MaxSessionBufferedBytes > 0 && s.limits.MaxSessionBufferedBytes < n {
+		n = s.limits.MaxSessionBufferedBytes
+	}
+	if n < 1 {
+		return 1
+	}
+	return int(n)
+}
+
+func (s *Session) enqueueStreamDataWait(st *Stream, data []byte) (<-chan struct{}, error) {
+	s.enqueueMu.Lock()
+	if s.IsClosed() {
+		s.enqueueMu.Unlock()
+		return nil, s.sessionErr()
+	}
+	err := s.enqueueLocked(outboundItem{
+		cmd:  cmdPSH,
+		sid:  st.id,
+		data: data,
+	}, st, false)
+	var wait <-chan struct{}
+	if err == errOutboundQueueFull || err == errStreamQueueLimit {
+		s.outWaiters.Add(1)
+		wait = s.outSpace
+	}
+	s.enqueueMu.Unlock()
+	return wait, err
+}
+
+func (s *Session) waitOutboundSpace(wait <-chan struct{}, st *Stream, deadline <-chan struct{}) error {
+	var err error
+	select {
+	case <-wait:
+	case <-st.die:
+		err = st.closeError()
+	case <-s.die:
+		err = s.sessionErr()
+	case <-deadline:
+		err = os.ErrDeadlineExceeded
+	}
+	s.enqueueMu.Lock()
+	if s.outWaiters.Load() > 0 {
+		s.outWaiters.Add(-1)
+	}
+	s.enqueueMu.Unlock()
+	return err
+}
+
+func (s *Session) releaseOutbound(items []outboundItem) {
+	for _, item := range items {
+		s.releaseOutboundItem(item)
+	}
+}
+
+func (s *Session) releaseOutboundItem(item outboundItem) {
+	if item.control {
+		s.account.releaseControl(item.cost)
+	} else {
+		s.account.release(item.stream, item.cost, true)
+	}
+	s.signalOutboundSpace()
+}
+
+func (s *Session) releaseInbound(st *Stream, items []inboundChunk) {
+	for _, item := range items {
+		s.account.release(st, item.cost, false)
+	}
+}
+
+func (s *Session) purgeStreamItems(st *Stream) {
+	s.enqueueMu.Lock()
+	items := s.outQ.remove(func(item outboundItem) bool {
+		return item.stream == st
+	})
+	s.enqueueMu.Unlock()
+	s.releaseOutbound(items)
+}
+
+// abortStream terminates one stream. It never closes the session. If sendFIN
+// is set, a FIN frame is queued after dropping any unsent data for this stream.
+func (s *Session) abortStream(st *Stream, err error, sendFIN, discardOutbound bool) {
+	if err == nil {
+		err = io.ErrClosedPipe
+	}
+	wasActive, wasRemote := st.abort(err, discardOutbound)
+	if !wasActive && !wasRemote {
+		return
+	}
+	var idle func()
+	if wasActive {
+		idle = s.detachStreamPtr(st)
+	}
+	if discardOutbound {
+		s.purgeStreamItems(st)
+	}
+	if sendFIN && wasActive && !s.IsClosed() {
+		if err := s.enqueueFIN(st.id); err != nil {
+			s.closeWithError(err)
+		}
+	}
+	if wasRemote {
+		s.removeDraining(st)
+	}
+	if idle != nil {
+		idle()
+	}
+}
+
+func (s *Session) remoteFinishStream(st *Stream) {
+	if !st.beginRemoteFinish() {
+		return
+	}
+	idle := s.detachStreamPtr(st)
+	if !s.addDraining(st) {
+		st.abortFromSession(s.sessionErr())
+		if idle != nil {
+			idle()
+		}
+		return
+	}
+	st.finishRemoteQueue()
+	s.purgeStreamItems(st)
+	if !st.hasPendingRead() {
+		s.removeDraining(st)
+	}
+	if idle != nil {
+		idle()
+	}
+}
+
+func (s *Session) streamReadDrained(st *Stream) {
+	s.removeDraining(st)
+}
+
+// evictGlobalBudget releases budget held by the stream with the largest
+// queued backlog whenever another stream needs memory. The victim is closed
+// as an ordinary stream-level error; the rest of its session stays alive.
+func (s *Session) evictGlobalBudget(exclude *Stream) bool {
+	if s.account == nil || s.account.global == nil {
+		return false
+	}
+	victim := s.account.global.chooseVictim(exclude)
+	if victim == nil {
+		return false
+	}
+	victim.sess.abortStream(victim, errGlobalBudget, true, true)
+	return true
+}
+
+func (s *Session) writeLoop() {
+	var pending []outboundItem
+	releasePending := func() {
+		for _, item := range pending {
+			s.releaseOutboundItem(item)
+		}
+		pending = nil
+	}
+	defer releasePending()
+
+	for {
+		item, ok, _ := s.outQ.pop(nil)
+		if !ok {
+			return
+		}
+		if item.stream != nil && item.stream.shouldDiscardOutbound() {
+			s.releaseOutboundItem(item)
+			continue
+		}
+		if item.closeAfter {
+			var err error
+			if len(pending) > 0 {
+				raw := make([]byte, 0, len(pending)*headerOverHeadSize)
+				for _, p := range pending {
+					raw = appendFrameBytes(raw, p.cmd, p.sid, p.data)
+				}
+				err = s.writePadded(raw)
+				for _, p := range pending {
+					s.releaseOutboundItem(p)
+				}
+				pending = nil
+			}
+			s.releaseOutboundItem(item)
+			if err != nil {
+				s.closeWithError(err)
+			} else {
+				s.closeWithError(io.ErrClosedPipe)
+			}
+			return
+		}
+		if item.buffered {
+			pending = append(pending, item)
+			continue
+		}
+
+		raw := make([]byte, 0, len(item.data)+headerOverHeadSize*(len(pending)+1))
+		for _, p := range pending {
+			raw = appendFrameBytes(raw, p.cmd, p.sid, p.data)
+		}
+		raw = appendFrameBytes(raw, item.cmd, item.sid, item.data)
+		err := s.writePadded(raw)
+
+		for _, p := range pending {
+			s.releaseOutboundItem(p)
+		}
+		s.releaseOutboundItem(item)
+		pending = pending[:0]
+
+		if err != nil {
+			s.closeWithError(err)
+			return
+		}
+	}
+}
+
+func appendFrameBytes(dst []byte, cmd byte, sid uint32, data []byte) []byte {
+	if cmd == cmdPSH && len(data) > maxFrameDataLen {
+		for written := 0; written < len(data); {
+			chunk := len(data) - written
+			if chunk > maxFrameDataLen {
+				chunk = maxFrameDataLen
+			}
+			dst = append(dst, cmd)
+			dst = binary.BigEndian.AppendUint32(dst, sid)
+			dst = binary.BigEndian.AppendUint16(dst, uint16(chunk))
+			dst = append(dst, data[written:written+chunk]...)
+			written += chunk
+		}
+		return dst
+	}
+	dst = append(dst, cmd)
+	dst = binary.BigEndian.AppendUint32(dst, sid)
+	dst = binary.BigEndian.AppendUint16(dst, uint16(len(data)))
+	dst = append(dst, data...)
+	return dst
+}
+
+// writePadded applies the original padding state machine. It is only called
+// from the single writer goroutine, so packet numbering always matches the
+// actual wire order even with concurrent OpenStream calls.
+func (s *Session) writePadded(b []byte) error {
+	if !s.sendPadding {
+		_, err := s.conn.Write(b)
+		return err
+	}
+
+	s.pktCounter++
+	pkt := s.pktCounter
+	paddingF := s.padding.Load()
+	if pkt >= paddingF.Stop {
+		s.sendPadding = false
+		_, err := s.conn.Write(b)
+		return err
+	}
+
+	pktSizes := paddingF.GenerateRecordPayloadSizes(pkt)
+	for _, l := range pktSizes {
+		remainPayloadLen := len(b)
+		if l == padding.CheckMark {
+			if remainPayloadLen == 0 {
+				break
+			}
+			continue
+		}
+		if remainPayloadLen > l {
+			if _, err := s.conn.Write(b[:l]); err != nil {
+				return err
+			}
+			b = b[l:]
+		} else if remainPayloadLen > 0 {
+			paddingLen := l - remainPayloadLen - headerOverHeadSize
+			if paddingLen > 0 {
+				p := make([]byte, headerOverHeadSize+paddingLen)
+				p[0] = cmdWaste
+				binary.BigEndian.PutUint32(p[1:5], 0)
+				binary.BigEndian.PutUint16(p[5:7], uint16(paddingLen))
+				b = append(b, p...)
+			}
+			if _, err := s.conn.Write(b); err != nil {
+				return err
+			}
+			b = nil
+		} else {
+			p := make([]byte, headerOverHeadSize+l)
+			p[0] = cmdWaste
+			binary.BigEndian.PutUint32(p[1:5], 0)
+			binary.BigEndian.PutUint16(p[5:7], uint16(l))
+			if _, err := s.conn.Write(p); err != nil {
+				return err
+			}
+			b = nil
+		}
+	}
+	if len(b) > 0 {
+		_, err := s.conn.Write(b)
+		return err
+	}
+	return nil
+}
+
+func discardN(r io.Reader, n int) error {
+	if n <= 0 {
+		return nil
+	}
+	_, err := io.CopyN(io.Discard, r, int64(n))
+	return err
 }
 
 func (s *Session) recvLoop() error {
@@ -174,346 +791,199 @@ func (s *Session) recvLoop() error {
 			log.Errorln("[BUG] %v %s", r, string(debug.Stack()))
 		}
 	}()
-	defer s.Close()
 
 	var receivedSettingsFromClient bool
 	var hdr rawHeader
 
 	for {
 		if s.IsClosed() {
-			return io.ErrClosedPipe
+			return s.sessionErr()
 		}
-		// read header first
-		if _, err := io.ReadFull(s.conn, hdr[:]); err == nil {
-			sid := hdr.StreamID()
-			switch hdr.Cmd() {
-			case cmdPSH:
-				if hdr.Length() > 0 {
-					buffer := pool.Get(int(hdr.Length()))
-					if _, err := io.ReadFull(s.conn, buffer); err == nil {
-						s.streamLock.RLock()
-						stream, ok := s.streams[sid]
-						s.streamLock.RUnlock()
-						if ok {
-							stream.pipeW.Write(buffer)
-						}
-						pool.Put(buffer)
-					} else {
-						pool.Put(buffer)
-						return err
-					}
-				}
-			case cmdSYN: // should be server only
-				if !s.isClient && !receivedSettingsFromClient {
-					f := newFrame(cmdAlert, 0)
-					f.data = []byte("client did not send its settings")
-					s.writeControlFrame(f)
-					return nil
-				}
-				s.streamLock.Lock()
-				if _, ok := s.streams[sid]; !ok {
-					stream := newStream(sid, s)
-					s.streams[sid] = stream
-					go func() {
-						if s.onNewStream != nil {
-							s.onNewStream(stream)
-						} else {
-							stream.Close()
-						}
-					}()
-				}
-				s.streamLock.Unlock()
-			case cmdSYNACK: // should be client only
-				s.synDoneLock.Lock()
-				if s.synDone != nil {
-					s.synDone()
-					s.synDone = nil
-				}
-				s.synDoneLock.Unlock()
-				if hdr.Length() > 0 {
-					buffer := pool.Get(int(hdr.Length()))
-					if _, err := io.ReadFull(s.conn, buffer); err != nil {
-						pool.Put(buffer)
-						return err
-					}
-					// report error
-					s.streamLock.RLock()
-					stream, ok := s.streams[sid]
-					s.streamLock.RUnlock()
-					if ok {
-						stream.closeWithError(fmt.Errorf("remote: %s", string(buffer)))
-					}
-					pool.Put(buffer)
-				}
-			case cmdFIN:
-				s.streamLock.Lock()
-				stream, ok := s.streams[sid]
-				delete(s.streams, sid)
-				s.streamLock.Unlock()
-				if ok {
-					stream.closeLocally()
-				}
-			case cmdWaste:
-				if hdr.Length() > 0 {
-					buffer := pool.Get(int(hdr.Length()))
-					if _, err := io.ReadFull(s.conn, buffer); err != nil {
-						pool.Put(buffer)
-						return err
-					}
-					pool.Put(buffer)
-				}
-			case cmdSettings:
-				if hdr.Length() > 0 {
-					buffer := pool.Get(int(hdr.Length()))
-					if _, err := io.ReadFull(s.conn, buffer); err != nil {
-						pool.Put(buffer)
-						return err
-					}
-					if !s.isClient {
-						receivedSettingsFromClient = true
-						m := util.StringMapFromBytes(buffer)
-						paddingF := s.padding.Load()
-						if m["padding-md5"] != paddingF.Md5 {
-							f := newFrame(cmdUpdatePaddingScheme, 0)
-							f.data = paddingF.RawScheme
-							_, err = s.writeControlFrame(f)
-							if err != nil {
-								pool.Put(buffer)
-								return err
-							}
-						}
-						// check client's version
-						if v, err := strconv.Atoi(m["v"]); err == nil && v >= 2 {
-							s.peerVersion = byte(v)
-							// send cmdServerSettings
-							f := newFrame(cmdServerSettings, 0)
-							f.data = util.StringMap{
-								"v": "2",
-							}.ToBytes()
-							_, err = s.writeControlFrame(f)
-							if err != nil {
-								pool.Put(buffer)
-								return err
-							}
-						}
-					}
-					pool.Put(buffer)
-				}
-			case cmdAlert:
-				if hdr.Length() > 0 {
-					buffer := pool.Get(int(hdr.Length()))
-					if _, err := io.ReadFull(s.conn, buffer); err != nil {
-						pool.Put(buffer)
-						return err
-					}
-					if s.isClient {
-						log.Errorln("[Alert from server] %s", string(buffer))
-					}
-					pool.Put(buffer)
-					return nil
-				}
-			case cmdUpdatePaddingScheme:
-				if hdr.Length() > 0 {
-					// `rawScheme` Do not use buffer to prevent subsequent misuse
-					rawScheme := make([]byte, int(hdr.Length()))
-					if _, err := io.ReadFull(s.conn, rawScheme); err != nil {
-						return err
-					}
-					if s.isClient {
-						if padding.UpdatePaddingScheme(rawScheme, s.padding) {
-							log.Debugln("[Update padding succeed] %x\n", md5.Sum(rawScheme))
-						} else {
-							log.Warnln("[Update padding failed] %x\n", md5.Sum(rawScheme))
-						}
-					}
-				}
-			case cmdHeartRequest:
-				if _, err := s.writeControlFrame(newFrame(cmdHeartResponse, sid)); err != nil {
-					return err
-				}
-			case cmdHeartResponse:
-				// Active keepalive checking is not implemented yet
-				break
-			case cmdServerSettings:
-				if hdr.Length() > 0 {
-					buffer := pool.Get(int(hdr.Length()))
-					if _, err := io.ReadFull(s.conn, buffer); err != nil {
-						pool.Put(buffer)
-						return err
-					}
-					if s.isClient {
-						// check server's version
-						m := util.StringMapFromBytes(buffer)
-						if v, err := strconv.Atoi(m["v"]); err == nil {
-							s.peerVersion = byte(v)
-						}
-					}
-					pool.Put(buffer)
-				}
-			default:
-				// I don't know what command it is (can't have data)
-			}
-		} else {
+		if _, err := io.ReadFull(s.conn, hdr[:]); err != nil {
 			return err
 		}
-	}
-}
+		sid := hdr.StreamID()
+		length := int(hdr.Length())
+		switch hdr.Cmd() {
+		case cmdPSH:
+			if length == 0 {
+				continue
+			}
+			st := s.lookupStream(sid)
+			if st == nil {
+				if err := discardN(s.conn, length); err != nil {
+					return err
+				}
+				continue
+			}
+			res, err := st.reserveInbound(int64(length))
+			if errors.Is(err, errGlobalBudget) && s.evictGlobalBudget(st) {
+				res, err = st.reserveInbound(int64(length))
+			}
+			if err != nil {
+				// Read and discard the frame so the session stays framed.
+				if derr := discardN(s.conn, length); derr != nil {
+					return derr
+				}
+				if err == errStreamClosed {
+					continue
+				}
+				s.abortStream(st, err, true, true)
+				continue
+			}
+			data := make([]byte, length)
+			if _, err := io.ReadFull(s.conn, data); err != nil {
+				res.cancel()
+				return err
+			}
+			res.push(data)
 
-func (s *Session) streamClosed(sid uint32) error {
-	if s.IsClosed() {
-		return io.ErrClosedPipe
-	}
-	_, err := s.writeControlFrame(newFrame(cmdFIN, sid))
-	s.streamLock.Lock()
-	delete(s.streams, sid)
-	s.streamLock.Unlock()
-	return err
-}
+		case cmdSYN: // server only
+			if err := discardN(s.conn, length); err != nil {
+				return err
+			}
+			if s.isClient {
+				continue
+			}
+			if !receivedSettingsFromClient {
+				if err := s.enqueueControl(cmdAlert, 0, []byte("client did not send its settings")); err != nil {
+					return err
+				}
+				return nil
+			}
+			st := newStream(sid, s)
+			if err := s.registerStream(st); err != nil {
+				if errors.Is(err, errTooManyStreams) && byte(s.peerVersion.Load()) >= 2 {
+					if qerr := s.enqueueControl(cmdSYNACK, sid, []byte(err.Error())); qerr != nil {
+						return qerr
+					}
+				}
+				continue
+			}
+			go func(st *Stream) {
+				if s.onNewStream != nil {
+					s.onNewStream(st)
+				} else {
+					_ = st.Close()
+				}
+			}(st)
 
-// maxFrameDataLen is the maximum payload bytes per data frame. The wire
-// format encodes payload length as a uint16, so a single frame cannot
-// carry more than 65535 bytes. writeDataFrame splits larger writes into
-// multiple frames and sends the whole frame sequence in one writeConn call.
-// That keeps one Stream.Write contiguous relative to other stream/control
-// frame writes.
-const maxFrameDataLen = 0xFFFF
+		case cmdSYNACK: // client only
+			var body []byte
+			if length > 0 {
+				body = make([]byte, length)
+				if _, err := io.ReadFull(s.conn, body); err != nil {
+					return err
+				}
+			}
+			st := s.lookupStream(sid)
+			if st == nil {
+				continue
+			}
+			if len(body) > 0 {
+				s.abortStream(st, fmt.Errorf("remote: %s", string(body)), false, true)
+				continue
+			}
+			st.synAckSuccess()
 
-func (s *Session) writeDataFrame(sid uint32, data []byte) (int, error) {
-	dataLen := len(data)
-	if dataLen == 0 {
-		return 0, nil
-	}
-	if dataLen <= maxFrameDataLen {
-		buffer := buf.NewSize(dataLen + headerOverHeadSize)
-		buffer.WriteByte(cmdPSH)
-		binary.BigEndian.PutUint32(buffer.Extend(4), sid)
-		binary.BigEndian.PutUint16(buffer.Extend(2), uint16(dataLen))
-		buffer.Write(data)
-		_, err := s.writeConn(buffer.Bytes())
-		buffer.Release()
-		if err != nil {
-			return 0, err
-		}
-		return dataLen, nil
-	}
+		case cmdFIN:
+			if err := discardN(s.conn, length); err != nil {
+				return err
+			}
+			st := s.lookupStream(sid)
+			if st != nil {
+				s.remoteFinishStream(st)
+			}
 
-	frameCount := (dataLen + maxFrameDataLen - 1) / maxFrameDataLen
-	buffer := buf.NewSize(dataLen + frameCount*headerOverHeadSize)
-	defer buffer.Release()
+		case cmdWaste:
+			if err := discardN(s.conn, length); err != nil {
+				return err
+			}
 
-	for written := 0; written < dataLen; {
-		chunk := dataLen - written
-		if chunk > maxFrameDataLen {
-			chunk = maxFrameDataLen
-		}
-		buffer.WriteByte(cmdPSH)
-		binary.BigEndian.PutUint32(buffer.Extend(4), sid)
-		binary.BigEndian.PutUint16(buffer.Extend(2), uint16(chunk))
-		buffer.Write(data[written : written+chunk])
-		written += chunk
-	}
+		case cmdSettings:
+			if length == 0 {
+				continue
+			}
+			body := make([]byte, length)
+			if _, err := io.ReadFull(s.conn, body); err != nil {
+				return err
+			}
+			if !s.isClient {
+				receivedSettingsFromClient = true
+				m := util.StringMapFromBytes(body)
+				paddingF := s.padding.Load()
+				if m["padding-md5"] != paddingF.Md5 {
+					if err := s.enqueueControl(cmdUpdatePaddingScheme, 0, paddingF.RawScheme); err != nil {
+						return err
+					}
+				}
+				if v, err := strconv.Atoi(m["v"]); err == nil && v >= 2 {
+					s.peerVersion.Store(uint32(v))
+					if err := s.enqueueControl(cmdServerSettings, 0, util.StringMap{"v": "2"}.ToBytes()); err != nil {
+						return err
+					}
+				}
+			}
 
-	if _, err := s.writeConn(buffer.Bytes()); err != nil {
-		return 0, err
-	}
-	return dataLen, nil
-}
+		case cmdAlert:
+			var body []byte
+			if length > 0 {
+				body = make([]byte, length)
+				if _, err := io.ReadFull(s.conn, body); err != nil {
+					return err
+				}
+			}
+			if s.isClient {
+				log.Errorln("[Alert from server] %s", string(body))
+			}
+			return errors.New("anytls: alert: " + string(body))
 
-func (s *Session) writeControlFrame(frame frame) (int, error) {
-	dataLen := len(frame.data)
-
-	buffer := buf.NewSize(dataLen + headerOverHeadSize)
-	buffer.WriteByte(frame.cmd)
-	binary.BigEndian.PutUint32(buffer.Extend(4), frame.sid)
-	binary.BigEndian.PutUint16(buffer.Extend(2), uint16(dataLen))
-	buffer.Write(frame.data)
-
-	s.conn.SetWriteDeadline(time.Now().Add(time.Second * 5))
-
-	_, err := s.writeConn(buffer.Bytes())
-	buffer.Release()
-	if err != nil {
-		s.Close()
-		return 0, err
-	}
-
-	s.conn.SetWriteDeadline(time.Time{})
-
-	return dataLen, nil
-}
-
-func (s *Session) writeConn(b []byte) (n int, err error) {
-	s.connLock.Lock()
-	defer s.connLock.Unlock()
-
-	if s.buffering {
-		s.buffer = append(s.buffer, b...)
-		return len(b), nil
-	} else if len(s.buffer) > 0 {
-		b = append(s.buffer, b...)
-		s.buffer = nil
-	}
-
-	// calulate & send padding
-	if s.sendPadding {
-		pkt := s.pktCounter.Add(1)
-		paddingF := s.padding.Load()
-		if pkt < paddingF.Stop {
-			pktSizes := paddingF.GenerateRecordPayloadSizes(pkt)
-			for _, l := range pktSizes {
-				remainPayloadLen := len(b)
-				if l == padding.CheckMark {
-					if remainPayloadLen == 0 {
-						break
+		case cmdUpdatePaddingScheme:
+			if length > 0 {
+				rawScheme := make([]byte, length)
+				if _, err := io.ReadFull(s.conn, rawScheme); err != nil {
+					return err
+				}
+				if s.isClient {
+					if padding.UpdatePaddingScheme(rawScheme, s.padding) {
+						log.Debugln("[Update padding succeed] %x\n", md5.Sum(rawScheme))
 					} else {
-						continue
+						log.Warnln("[Update padding failed] %x\n", md5.Sum(rawScheme))
 					}
 				}
-				if remainPayloadLen > l { // this packet is all payload
-					_, err = s.conn.Write(b[:l])
-					if err != nil {
-						return 0, err
+			}
+
+		case cmdHeartRequest:
+			if err := discardN(s.conn, length); err != nil {
+				return err
+			}
+			if err := s.enqueueControl(cmdHeartResponse, sid, nil); err != nil {
+				return err
+			}
+
+		case cmdHeartResponse:
+			if err := discardN(s.conn, length); err != nil {
+				return err
+			}
+
+		case cmdServerSettings:
+			if length > 0 {
+				body := make([]byte, length)
+				if _, err := io.ReadFull(s.conn, body); err != nil {
+					return err
+				}
+				if s.isClient {
+					m := util.StringMapFromBytes(body)
+					if v, err := strconv.Atoi(m["v"]); err == nil {
+						s.peerVersion.Store(uint32(v))
 					}
-					n += l
-					b = b[l:]
-				} else if remainPayloadLen > 0 { // this packet contains padding and the last part of payload
-					paddingLen := l - remainPayloadLen - headerOverHeadSize
-					if paddingLen > 0 {
-						padding := make([]byte, headerOverHeadSize+paddingLen)
-						padding[0] = cmdWaste
-						binary.BigEndian.PutUint32(padding[1:5], 0)
-						binary.BigEndian.PutUint16(padding[5:7], uint16(paddingLen))
-						b = append(b, padding...)
-					}
-					_, err = s.conn.Write(b)
-					if err != nil {
-						return 0, err
-					}
-					n += remainPayloadLen
-					b = nil
-				} else { // this packet is all padding
-					padding := make([]byte, headerOverHeadSize+l)
-					padding[0] = cmdWaste
-					binary.BigEndian.PutUint32(padding[1:5], 0)
-					binary.BigEndian.PutUint16(padding[5:7], uint16(l))
-					_, err = s.conn.Write(padding)
-					if err != nil {
-						return 0, err
-					}
-					b = nil
 				}
 			}
-			// maybe still remain payload to write
-			if len(b) == 0 {
-				return
-			} else {
-				n2, err := s.conn.Write(b)
-				return n + n2, err
+
+		default:
+			if err := discardN(s.conn, length); err != nil {
+				return err
 			}
-		} else {
-			s.sendPadding = false
 		}
 	}
-
-	return s.conn.Write(b)
 }

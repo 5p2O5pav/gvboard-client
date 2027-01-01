@@ -139,7 +139,7 @@ class Dialogs {
   Future<void> showQrCode({
     required String title,
     required String data,
-    String? message,
+    Widget? message,
   }) {
     return showCommonDialog<void>(
       child: Builder(
@@ -157,7 +157,8 @@ class Dialogs {
             children: [
               if (QrCodeView.fits(data)) ...[
                 QrCodeView(data: data),
-                if (message != null) Text(message, textAlign: TextAlign.center),
+                // 文案由调用方传入，支持富文本（如局部加粗强调）。
+                ?message,
               ] else
                 Text(
                   context.appLocalizations.qrcodeTooLongTip,

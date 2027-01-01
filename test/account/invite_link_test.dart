@@ -30,43 +30,40 @@ void main() {
       );
     });
 
-    test('模板留空时回退到后端站点网址（与 Web 端拼法一致）', () {
+    test('模板留空时回退到 branding.yaml 的 website_url', () {
       expect(
         buildInviteLink(
           template: '',
-          fallbackSiteUrl: 'https://panel.example.com',
+          fallbackSiteUrl: 'https://www.example.com',
           code: 'mksU915x',
         ),
-        'https://panel.example.com/#/register?code=mksU915x',
+        'https://www.example.com/#/register?code=mksU915x',
       );
     });
 
-    test('模板与回退源都为空时返回裸邀请码', () {
+    test('website_url 带子目录路径时保留路径', () {
+      expect(
+        buildInviteLink(
+          template: '',
+          fallbackSiteUrl: 'https://www.example.com/main/',
+          code: 'mksU915x',
+        ),
+        'https://www.example.com/main/#/register?code=mksU915x',
+      );
+      expect(
+        buildInviteLink(
+          template: '',
+          fallbackSiteUrl: 'https://www.example.com/main',
+          code: 'mksU915x',
+        ),
+        'https://www.example.com/main/#/register?code=mksU915x',
+      );
+    });
+
+    test('website_url 未填写（branding.yaml 缺省）时返回裸邀请码', () {
       expect(
         buildInviteLink(template: '', fallbackSiteUrl: '', code: 'mksU915x'),
         'mksU915x',
-      );
-    });
-
-    test('模板留空时回退到后端站点网址', () {
-      expect(
-        buildInviteLink(
-          template: '',
-          fallbackSiteUrl: 'https://panel.example.com',
-          code: 'mksU915x',
-        ),
-        'https://panel.example.com/#/register?code=mksU915x',
-      );
-    });
-
-    test('站点网址末尾多余斜杠会被规整', () {
-      expect(
-        buildInviteLink(
-          template: '',
-          fallbackSiteUrl: 'https://panel.example.com///',
-          code: 'mksU915x',
-        ),
-        'https://panel.example.com/#/register?code=mksU915x',
       );
     });
 
@@ -281,7 +278,6 @@ void main() {
         {'id': 1, 'name': '体验套餐', 'month_price': 1250},
       ],
       savedAt: savedAt ?? DateTime(2026, 12, 31, 12),
-      siteUrl: 'https://site.example.com',
     );
 
     test('快照序列化后可完整还原', () {
@@ -290,7 +286,6 @@ void main() {
       expect(restored!.overview.toJson(), snapshot().overview.toJson());
       expect(restored.plans, snapshot().plans);
       expect(restored.savedAt, snapshot().savedAt);
-      expect(restored.siteUrl, 'https://site.example.com');
     });
 
     test('损坏的缓存解析为 null，按无缓存处理', () {

@@ -334,4 +334,151 @@ void main() {
     expect(data['password'], 'password123');
     expect(data.containsKey('code'), isFalse);
   });
+
+  group('工单', () {
+    // 不含收尾大括号的字段段，便于与 messages 拼接成详情 JSON。
+    const ticketFields =
+        '"id":7,"user_id":1,"subject":"无法连接","level":1,"status":0,'
+        '"reply_status":0,"subscription_id":null,'
+        '"created_at":1700000000,"updated_at":1700000100';
+    const ticketJson = '{$ticketFields}';
+    const messageJson =
+        '{"id":11,"user_id":1,"ticket_id":7,"message":"请帮忙看看",'
+        '"created_at":1700000050,"updated_at":1700000050,"is_me":true}';
+
+    test('tickets parses the list', () async {
+      final adapter = _SequenceAdapter([_json('{"data":[$ticketJson]}')]);
+      final api = GvboardApi(
+        _config(),
+        dio: Dio()..httpClientAdapter = adapter,
+      );
+
+      final tickets = await api.tickets();
+
+      expect(adapter.requests.single.method, 'GET');
+      expect(adapter.requests.single.uri.path, '/user/tickets');
+      expect(tickets, hasLength(1));
+      final ticket = tickets.single;
+      expect(ticket.id, 7);
+      expect(ticket.subject, '无法连接');
+      expect(ticket.level, 1);
+      expect(ticket.isOpen, isTrue);
+      expect(ticket.replyStatus, 0);
+      expect(ticket.messages, isEmpty);
+    });
+
+    test('ticket reads detail with messages in order', () async {
+      final adapter = _SequenceAdapter([
+        _json('{"data":{$ticketFields,"messages":[$messageJson]}}'),
+      ]);
+      final api = GvboardApi(
+        _config(),
+        dio: Dio()..httpClientAdapter = adapter,
+      );
+
+      final detail = await api.ticket(7);
+
+      expect(adapter.requests.single.uri.path, '/user/tickets/7');
+      expect(detail.messages, hasLength(1));
+      final message = detail.messages.single;
+      expect(message.message, '请帮忙看看');
+      expect(message.isMe, isTrue);
+    });
+
+    test(
+      'createTicket posts subject/level/message and omits null subscription',
+      () async {
+        final adapter = _SequenceAdapter([_json('{"data":$ticketJson}')]);
+        final api = GvboardApi(
+          _config(),
+          dio: Dio()..httpClientAdapter = adapter,
+        );
+
+        final created = await api.createTicket(
+          subject: '无法连接',
+          level: 2,
+          message: '请帮忙看看',
+        );
+
+        expect(created.id, 7);
+        final request = adapter.requests.single;
+        expect(request.uri.path, '/user/tickets');
+        final data = request.data as Map<String, dynamic>;
+        expect(data['subject'], '无法连接');
+        expect(data['level'], 2);
+        expect(data['message'], '请帮忙看看');
+        expect(data.containsKey('subscription_id'), isFalse);
+      },
+    );
+
+    test('createTicket keeps subscription_id when provided', () async {
+      final adapter = _SequenceAdapter([_json('{"data":$ticketJson}')]);
+      final api = GvboardApi(
+        _config(),
+        dio: Dio()..httpClientAdapter = adapter,
+      );
+
+      await api.createTicket(
+        subject: '无法连接',
+        level: 2,
+        message: '请帮忙看看',
+        subscriptionId: 3,
+      );
+
+      final data = adapter.requests.single.data as Map<String, dynamic>;
+      expect(data['subscription_id'], 3);
+    });
+
+    test('reply posts the message', () async {
+      final adapter = _SequenceAdapter([_json('{"data":true}')]);
+      final api = GvboardApi(
+        _config(),
+        dio: Dio()..httpClientAdapter = adapter,
+      );
+
+      await api.replyTicket(7, message: '补充：日志在附件');
+
+      final request = adapter.requests.single;
+      expect(request.uri.path, '/user/tickets/7/reply');
+      final data = request.data as Map<String, dynamic>;
+      expect(data['message'], '补充：日志在附件');
+    });
+
+    test('close posts without a body', () async {
+      final adapter = _SequenceAdapter([_json('{"data":true}')]);
+      final api = GvboardApi(
+        _config(),
+        dio: Dio()..httpClientAdapter = adapter,
+      );
+
+      await api.closeTicket(7);
+
+      final request = adapter.requests.single;
+      expect(request.uri.path, '/user/tickets/7/close');
+      expect(request.data, isNull);
+    });
+
+    test('surfaces the unresolved-ticket error for creation', () async {
+      final adapter = _SequenceAdapter([
+        _json('{"code":400,"msg":"There are other unresolved tickets"}', 400),
+      ]);
+      final api = GvboardApi(
+        _config(),
+        dio: Dio()..httpClientAdapter = adapter,
+      );
+
+      await expectLater(
+        api.createTicket(subject: 'a', level: 1, message: 'b'),
+        throwsA(
+          isA<GvboardApiException>()
+              .having((e) => e.statusCode, 'statusCode', 400)
+              .having(
+                (e) => e.message,
+                'message',
+                'There are other unresolved tickets',
+              ),
+        ),
+      );
+    });
+  });
 }
