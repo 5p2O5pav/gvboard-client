@@ -290,3 +290,99 @@ class GvboardTicket {
     );
   }
 }
+
+/// 知识库文章摘要（列表接口返回）。
+class GvboardKnowledgeArticleSummary {
+  const GvboardKnowledgeArticleSummary({
+    required this.id,
+    required this.category,
+    required this.title,
+    required this.updatedAt,
+  });
+
+  final int id;
+  final String category;
+  final String title;
+  final int updatedAt;
+
+  factory GvboardKnowledgeArticleSummary.fromJson(Map<String, dynamic> json) =>
+      GvboardKnowledgeArticleSummary(
+        id: (json['id'] as num?)?.toInt() ?? 0,
+        category: json['category'] as String? ?? '',
+        title: json['title'] as String? ?? '',
+        updatedAt: (json['updated_at'] as num?)?.toInt() ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'category': category,
+    'title': title,
+    'updated_at': updatedAt,
+  };
+}
+
+/// 知识库分类：分类名 + 其下的文章摘要，按后端给定顺序排列。
+class GvboardKnowledgeCategory {
+  const GvboardKnowledgeCategory({
+    required this.category,
+    required this.articles,
+  });
+
+  final String category;
+  final List<GvboardKnowledgeArticleSummary> articles;
+
+  factory GvboardKnowledgeCategory.fromJson(Map<String, dynamic> json) {
+    final articles = json['articles'];
+    return GvboardKnowledgeCategory(
+      category: json['category'] as String? ?? '',
+      articles: articles is List
+          ? [
+              for (final item in articles)
+                if (item is Map<String, dynamic>)
+                  GvboardKnowledgeArticleSummary.fromJson(item),
+            ]
+          : const [],
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'category': category,
+    'articles': [for (final article in articles) article.toJson()],
+  };
+}
+
+/// 知识库文章详情：正文为后台填写的 HTML，服务端已替换站点/订阅变量。
+class GvboardKnowledgeArticle {
+  const GvboardKnowledgeArticle({
+    required this.id,
+    required this.category,
+    required this.title,
+    required this.body,
+    required this.updatedAt,
+  });
+
+  final int id;
+  final String category;
+  final String title;
+
+  /// HTML 正文；用户无订阅时锁定段落是 `.content-locked` 的提示文本。
+  final String body;
+  final int updatedAt;
+
+  factory GvboardKnowledgeArticle.fromJson(Map<String, dynamic> json) =>
+      GvboardKnowledgeArticle(
+        id: (json['id'] as num?)?.toInt() ?? 0,
+        category: json['category'] as String? ?? '',
+        title: json['title'] as String? ?? '',
+        body: json['body'] as String? ?? '',
+        updatedAt: (json['updated_at'] as num?)?.toInt() ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'category': category,
+    'title': title,
+    'body': body,
+    'updated_at': updatedAt,
+  };
+}

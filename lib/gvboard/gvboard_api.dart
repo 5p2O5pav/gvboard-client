@@ -472,6 +472,29 @@ class GvboardApi {
     await _request<Object>('/user/tickets/$id/close');
   }
 
+  /// 知识库列表：按分类分组，后端已排好序。
+  Future<List<GvboardKnowledgeCategory>> knowledge() async {
+    final data = await _request<List<dynamic>>(
+      '/user/knowledge',
+      method: 'GET',
+    );
+    return [
+      for (final item in data)
+        if (item is Map<String, dynamic>)
+          GvboardKnowledgeCategory.fromJson(item),
+    ];
+  }
+
+  /// 知识库文章详情（HTML 正文，服务端已替换站点/订阅变量）。
+  Future<GvboardKnowledgeArticle> knowledgeArticle(int id) async {
+    return GvboardKnowledgeArticle.fromJson(
+      await _request<Map<String, dynamic>>(
+        '/user/knowledge/$id',
+        method: 'GET',
+      ),
+    );
+  }
+
   Future<T> _request<T>(
     String path, {
     Map<String, dynamic>? data,

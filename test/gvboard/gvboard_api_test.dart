@@ -481,4 +481,57 @@ void main() {
       );
     });
   });
+
+  group('知识库', () {
+    test('knowledge parses categories and keeps backend order', () async {
+      final adapter = _SequenceAdapter([
+        _json(
+          '{"data":['
+          '{"category":"新手入门","articles":[{"id":1,"category":"新手入门",'
+          '"title":"快速上手","updated_at":1700000000}]},'
+          '{"category":"客户端","articles":[{"id":2,"category":"客户端",'
+          '"title":"Windows 使用教程","updated_at":1700000100},'
+          '{"id":3,"category":"客户端","title":"iOS 使用教程",'
+          '"updated_at":1700000200}]}'
+          ']}',
+        ),
+      ]);
+      final api = GvboardApi(
+        _config(),
+        dio: Dio()..httpClientAdapter = adapter,
+      );
+
+      final categories = await api.knowledge();
+
+      expect(adapter.requests.single.method, 'GET');
+      expect(adapter.requests.single.uri.path, '/user/knowledge');
+      expect(categories, hasLength(2));
+      expect(categories.first.category, '新手入门');
+      expect(categories.first.articles.single.title, '快速上手');
+      expect(categories.last.articles, hasLength(2));
+      expect(categories.last.articles[1].title, 'iOS 使用教程');
+    });
+
+    test('knowledgeArticle reads the html body', () async {
+      final adapter = _SequenceAdapter([
+        _json(
+          '{"data":{"id":1,"language":"zh-CN","category":"新手入门",'
+          '"title":"快速上手","body":"<h1>步骤</h1><p>下载客户端</p>",'
+          '"sort":1,"show":1,"created_at":1700000000,'
+          '"updated_at":1700000100}}',
+        ),
+      ]);
+      final api = GvboardApi(
+        _config(),
+        dio: Dio()..httpClientAdapter = adapter,
+      );
+
+      final article = await api.knowledgeArticle(1);
+
+      expect(adapter.requests.single.uri.path, '/user/knowledge/1');
+      expect(article.title, '快速上手');
+      expect(article.body, '<h1>步骤</h1><p>下载客户端</p>');
+      expect(article.updatedAt, 1700000100);
+    });
+  });
 }

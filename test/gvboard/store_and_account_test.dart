@@ -6,6 +6,7 @@ import 'package:gvboard/oss/oss.dart';
 import 'package:gvboard/providers/account.dart';
 import 'package:gvboard/pages/auth.dart';
 import 'package:gvboard/views/account.dart';
+import 'package:gvboard/views/account_knowledge.dart';
 import 'package:gvboard/views/account_tickets.dart';
 import 'package:gvboard/views/store.dart';
 import 'package:gvboard/views/store_intent.dart';
@@ -572,6 +573,35 @@ void main() {
       verify(
         () => api.createTicket(subject: '无法连接', level: 1, message: '请帮忙看看'),
       ).called(1);
+    });
+
+    testWidgets('查看教程磁贴进教程页并渲染分类', (tester) async {
+      await mockPreferences();
+      final api = _Api();
+      mockBasics(api);
+      when(api.knowledge).thenAnswer(
+        (_) async => [
+          const GvboardKnowledgeCategory(
+            category: '新手入门',
+            articles: [
+              GvboardKnowledgeArticleSummary(
+                id: 1,
+                category: '新手入门',
+                title: '快速上手',
+                updatedAt: 1700000000,
+              ),
+            ],
+          ),
+        ],
+      );
+      await _pump(tester, _Account(api), const AccountView());
+      tester.view.physicalSize = const Size(415, 1600);
+      await tester.pump();
+      await tester.tap(find.text('查看教程'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountKnowledgePage), findsOneWidget);
+      expect(find.text('新手入门'), findsOneWidget);
+      expect(find.text('快速上手'), findsOneWidget);
     });
 
     testWidgets('快速连点发起工单只开一个弹层', (tester) async {

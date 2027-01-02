@@ -16,6 +16,7 @@ import '../providers/providers.dart';
 import '../ui/icons/icons.dart';
 import '../ui/ui.dart';
 
+import 'account_knowledge.dart';
 import 'account_tickets.dart';
 
 class AccountView extends ConsumerStatefulWidget {
@@ -1494,6 +1495,16 @@ class _AccountProfileCardState extends State<_AccountProfileCard> {
           _actionGap(),
           _actionTile(
             context,
+            label: '查看教程',
+            glyph: AppGlyphs.textShort,
+            // 有缓存离线也能看，所以不要求在线。
+            onTap: widget.controller.api == null
+                ? null
+                : () => unawaited(_guardAction(() => _openKnowledge(context))),
+          ),
+          _actionGap(),
+          _actionTile(
+            context,
             label: '修改密码',
             glyph: AppGlyphs.password,
             onTap: online
@@ -1513,8 +1524,7 @@ class _AccountProfileCardState extends State<_AccountProfileCard> {
             label: '退出登录',
             glyph: AppGlyphs.logout,
             foreground: colorScheme.error,
-            onTap: () =>
-                unawaited(_guardAction(() => _confirmLogout(context))),
+            onTap: () => unawaited(_guardAction(() => _confirmLogout(context))),
           ),
         ],
       ),
@@ -1632,6 +1642,15 @@ class _AccountProfileCardState extends State<_AccountProfileCard> {
         ).showSnackBar(SnackBar(content: Text('$error')));
       }
     }
+  }
+
+  /// 教程页：知识库缓存优先，离线也能看。
+  Future<void> _openKnowledge(BuildContext context) async {
+    final api = widget.controller.api;
+    if (api == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => AccountKnowledgePage(api: api)),
+    );
   }
 
   /// 发起工单：先查一次工单列表——已有未关闭工单就直接进工单页（查看/

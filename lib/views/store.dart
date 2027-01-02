@@ -1,8 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:html/dom.dart' as html;
-import 'package:html/parser.dart' as html;
 import 'package:material_ui/material_ui.dart';
 
 import '../account/account.dart';
@@ -13,6 +11,7 @@ import '../pages/internal_browser.dart';
 import '../providers/providers.dart';
 import '../ui/icons/icons.dart';
 import '../ui/ui.dart';
+import '../widgets/html_description.dart';
 import 'store_checkout.dart';
 import 'store_intent.dart';
 import 'store_orders.dart';
@@ -347,9 +346,7 @@ class _PlanCard extends StatelessWidget {
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(14),
-                      child: _PlanDescription(
-                        source: plan['content'] as String,
-                      ),
+                      child: HtmlDescription(plan['content'] as String),
                     ),
                   ),
                 ElasticButton(
@@ -406,91 +403,6 @@ class _PlanFact extends StatelessWidget {
       ),
     ],
   );
-}
-
-class _PlanDescription extends StatelessWidget {
-  const _PlanDescription({required this.source});
-  final String source;
-
-  static const _lineHeight = 20.0;
-  static const _explicitLineGap = 5.0;
-
-  List<List<InlineSpan>> _lines(BuildContext context) {
-    // A source newline next to <br> is formatting, not another line break.
-    final normalized = source.replaceAll(
-      RegExp(r'\s*<br\s*/?>\s*', caseSensitive: false),
-      '<br>',
-    );
-    final lines = <List<InlineSpan>>[[]];
-    void visit(Iterable<html.Node> nodes, TextStyle? inherited) {
-      for (final node in nodes) {
-        if (node is html.Text) {
-          if (node.text.isNotEmpty) {
-            lines.last.add(TextSpan(text: node.text, style: inherited));
-          }
-        } else if (node is html.Element) {
-          final tag = node.localName;
-          if (const {
-            'script',
-            'style',
-            'iframe',
-            'object',
-            'template',
-          }.contains(tag)) {
-            continue;
-          }
-          if (tag == 'br') {
-            lines.add([]);
-            continue;
-          }
-          if (tag == 'li') {
-            lines.last.add(TextSpan(text: '• ', style: inherited));
-          }
-          final ownStyle = switch (tag) {
-            'b' || 'strong' || 'h1' || 'h2' || 'h3' =>
-              AppTextStyle.headline
-                  .of(context)
-                  .copyWith(height: _lineHeight / AppTextStyle.headline.size),
-            'em' || 'i' => const TextStyle(fontStyle: FontStyle.italic),
-            'a' || 'u' => const TextStyle(decoration: TextDecoration.underline),
-            'del' ||
-            's' => const TextStyle(decoration: TextDecoration.lineThrough),
-            _ => null,
-          };
-          final style = ownStyle == null
-              ? inherited
-              : inherited?.merge(ownStyle) ?? ownStyle;
-          visit(node.nodes, style);
-          if (const {'p', 'div', 'li', 'h1', 'h2', 'h3'}.contains(tag)) {
-            lines.add([]);
-          }
-        }
-      }
-    }
-
-    visit(html.parseFragment(normalized).nodes, null);
-    return lines;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final style = context.listSubtitleStyle.copyWith(
-      height: _lineHeight / AppTextStyle.subheadline.size,
-    );
-    final lines = _lines(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (var index = 0; index < lines.length; index++) ...[
-          if (index > 0) const SizedBox(height: _explicitLineGap),
-          if (lines[index].isEmpty)
-            const SizedBox(height: _lineHeight)
-          else
-            Text.rich(TextSpan(children: lines[index]), style: style),
-        ],
-      ],
-    );
-  }
 }
 
 class _RenewModeInfoButton extends StatelessWidget {

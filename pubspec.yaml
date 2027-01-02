@@ -74,6 +74,7 @@ dependencies:
   setup:
     path: plugins/setup
   qr: ^4.0.0
+  markdown: ^7.4.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
